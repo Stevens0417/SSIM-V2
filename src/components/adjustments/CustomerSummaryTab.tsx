@@ -267,7 +267,7 @@ export default function CustomerSummaryTab({ seasons }: Props) {
                       <th>Delivery ID</th>
                       <th>Product</th>
                       <th>Treatment</th>
-                      <th>Seed Size</th>
+
                       <th>Package Type</th>
                       <th className={styles.right}>Units Delivered</th>
                       <th>Notes</th>
@@ -280,7 +280,7 @@ export default function CustomerSummaryTab({ seasons }: Props) {
                         <td title={r.delivery_id}>{shortId(r.delivery_id)}</td>
                         <td>{r.product_name}</td>
                         <td>{r.treatment_name}</td>
-                        <td>{r.seed_size ?? "—"}</td>
+
                         <td>{fmtPackageType(r.package_type)}</td>
                         <td className={styles.mono}>{r.units_delivered}</td>
                         <td>{r.notes ?? ""}</td>
@@ -306,7 +306,7 @@ export default function CustomerSummaryTab({ seasons }: Props) {
                       <th>Return ID</th>
                       <th>Product</th>
                       <th>Treatment</th>
-                      <th>Seed Size</th>
+
                       <th>Package Type</th>
                       <th className={styles.right}>Units Returned</th>
                       <th>Notes</th>
@@ -319,7 +319,7 @@ export default function CustomerSummaryTab({ seasons }: Props) {
                         <td title={r.return_id}>{shortId(r.return_id)}</td>
                         <td>{r.product_name}</td>
                         <td>{r.treatment_name}</td>
-                        <td>{r.seed_size ?? "—"}</td>
+
                         <td>{fmtPackageType(r.package_type)}</td>
                         <td className={styles.mono}>{r.units_returned}</td>
                         <td>{r.notes ?? ""}</td>
@@ -345,7 +345,7 @@ export default function CustomerSummaryTab({ seasons }: Props) {
                       <th>Replant ID</th>
                       <th>Product</th>
                       <th>Treatment</th>
-                      <th>Seed Size</th>
+
                       <th>Package Type</th>
                       <th className={styles.right}>Units Replanted</th>
                       <th>Notes</th>
@@ -358,7 +358,7 @@ export default function CustomerSummaryTab({ seasons }: Props) {
                         <td title={r.replant_id}>{shortId(r.replant_id)}</td>
                         <td>{r.product_name}</td>
                         <td>{r.treatment_name}</td>
-                        <td>{r.seed_size ?? "—"}</td>
+
                         <td>{fmtPackageType(r.package_type)}</td>
                         <td className={styles.mono}>{r.units_replanted}</td>
                         <td>{r.notes ?? ""}</td>
@@ -382,7 +382,7 @@ export default function CustomerSummaryTab({ seasons }: Props) {
                     <tr>
                       <th>Product</th>
                       <th>Treatment</th>
-                      <th>Seed Size</th>
+
                       <th>Package Type</th>
                       <th className={styles.right}>Delivered</th>
                       <th className={styles.right}>Returned</th>
@@ -393,11 +393,11 @@ export default function CustomerSummaryTab({ seasons }: Props) {
                   <tbody>
                     {movement.map((r) => (
                       <tr
-                        key={`${r.product_id}-${r.treatment_id}-${r.seed_size ?? ""}-${r.package_type}`}
+                        key={`${r.product_id}-${r.treatment_id}-${r.package_type}`}
                       >
                         <td>{r.product_name}</td>
                         <td>{r.treatment_name}</td>
-                        <td>{r.seed_size ?? "—"}</td>
+
                         <td>{fmtPackageType(r.package_type)}</td>
                         <td className={styles.mono}>{r.units_delivered}</td>
                         <td className={styles.mono}>{r.units_returned}</td>

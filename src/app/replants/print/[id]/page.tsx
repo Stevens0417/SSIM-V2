@@ -18,6 +18,9 @@ interface AnchorRow {
 }
 
 interface SiblingRow {
+  product_id: string;
+  treatment_id: string;
+  package_type: string;
   product_name: string;
   treatment_name: string;
   units_replanted: number;
@@ -72,7 +75,7 @@ export default function ReplantPrintByIdPage() {
       // Rows from save_confirmed_replant share an identical created_at (same atomic INSERT).
       let siblingQuery = supabase
         .from("v_replants_this_season")
-        .select("product_name, treatment_name, units_replanted")
+        .select("product_id, treatment_id, package_type, product_name, treatment_name, units_replanted")
         .eq("customer_id", anchor.customer_id)
         .eq("replant_date", anchor.replant_date)
         .eq("season_year", anchor.season_year)
@@ -92,7 +95,7 @@ export default function ReplantPrintByIdPage() {
       // 3. Aggregate units by (product_name, treatment_name).
       const itemMap = new Map<string, ReplantPrintItem>();
       for (const row of siblings) {
-        const key = `${row.product_name}||${row.treatment_name}`;
+        const key = `${row.product_id}||${row.treatment_id}||${row.package_type}`;
         const existing = itemMap.get(key);
         if (existing) {
           existing.units += row.units_replanted;
@@ -100,6 +103,7 @@ export default function ReplantPrintByIdPage() {
           itemMap.set(key, {
             product: row.product_name,
             treatment: row.treatment_name,
+            packageType: row.package_type,
             units: row.units_replanted,
           });
         }

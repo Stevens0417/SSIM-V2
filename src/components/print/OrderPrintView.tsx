@@ -7,7 +7,7 @@ function fmt(n: number): string {
 export interface PrintItem {
   product: string;
   units: number;
-  seedSize: string;
+
   packageType: string;
   treatment: string;
   retailPricePerUnit: number;
@@ -138,7 +138,7 @@ export default function OrderPrintView({
             <tr>
               <th className={styles.colProduct}>Product</th>
               <th className={styles.colQty} style={{ textAlign: "right" }}>Qty</th>
-              <th className={styles.colSize}>Seed Size</th>
+
               <th className={styles.colPkg}>Package Type</th>
               <th className={styles.colTreatment}>Treatment</th>
               <th className={styles.colRetail} style={{ textAlign: "right" }}>Retail $/U</th>
@@ -151,7 +151,7 @@ export default function OrderPrintView({
               <tr key={i}>
                 <td>{it.product}</td>
                 <td className={styles.numCell}>{it.units}</td>
-                <td>{it.seedSize || "\u2014"}</td>
+
                 <td>{it.packageType}</td>
                 <td>{it.treatment}</td>
                 <td className={styles.numCell}>${fmt(it.retailPricePerUnit)}</td>
@@ -168,13 +168,12 @@ export default function OrderPrintView({
                 <td />
                 <td />
                 <td />
-                <td />
               </tr>
             ))}
             <tr className={styles.totalRow}>
               <td>TOTAL</td>
               <td className={styles.numCell}>{totals.totalUnits}</td>
-              <td colSpan={4}></td>
+              <td colSpan={3}></td>
               <td></td>
               <td className={styles.numCell}>${fmt(totals.totalAfterAllDiscounts)}</td>
             </tr>

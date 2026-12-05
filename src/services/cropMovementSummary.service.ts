@@ -9,7 +9,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/browserClient";
 //   v_crop_customer_movement_summary
 //
 // Grain: customer + farm name + package type. Product/variety,
-// treatment, and seed size are aggregated away by the view.
+// treatment is aggregated away by the view.
 //
 // The view already:
 //   - excludes packaging products (products.crop = 'packaging')

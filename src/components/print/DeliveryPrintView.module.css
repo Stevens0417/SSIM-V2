@@ -202,8 +202,8 @@
 }
 
 /* Column widths */
-.colProduct { width: 45%; }
-.colTreatment { width: 35%; }
+.colProduct { width: 38%; }
+.colTreatment { width: 27%; }
 .colUnits { width: 20%; text-align: right; }
 
 .itemsTable tbody td {
@@ -292,3 +292,5 @@
     max-width: none;
   }
 }
+
+.colPkg { width: 15%; }

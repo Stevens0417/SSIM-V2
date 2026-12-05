@@ -1,3 +1,4 @@
+import { WRITE_CONTRACT, writeTransaction } from "@/lib/transactions";
 import { tool, jsonSchema } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -42,13 +43,14 @@ interface ToolOutput {
 interface StoredResolvedItem {
   product: { resolved_product_id: string | null; status: string };
   treatment: { resolved_treatment_id: string | null; status: string };
-  seed_size: { resolved_seed_size: string | null; status: string };
+
   package_type: { resolved_package_type: string | null; status: string };
   units_staged: { resolved_units: number | null; status: string };
 }
 
 // Shape of the full draft stored in agent_tool_calls.output_json
 interface StoredDraftOutput {
+  contract_version?: string;
   draft_type?: string;
   ready_for_confirmation: boolean;
   customer: { resolved_customer_id: string | null; status: string };
@@ -181,8 +183,8 @@ export function makeSaveConfirmedStagedDeliveryTool(
       }
 
       // ── 4. Verify draft is complete ───────────────────────────────────────
-      if (!draft.ready_for_confirmation) {
-        const msg = "Draft is not ready for confirmation — missing or invalid fields.";
+      if (draft.contract_version !== WRITE_CONTRACT || !draft.ready_for_confirmation) {
+        const msg = "Draft is outdated or incomplete. Regenerate it and ask the user to confirm the new summary.";
         const out: ToolOutput = {
           success: false,
           draft_type: "staged_delivery",
@@ -258,91 +260,29 @@ export function makeSaveConfirmedStagedDeliveryTool(
         }
       }
 
-      // ── 7. Insert staged_deliveries header ────────────────────────────────
-      // Use userClient so user_id = auth.uid() is set by the DB column default and RLS.
-      const { data: headerData, error: headerErr } = await userClient
-        .from("staged_deliveries")
-        .insert({
-          customer_id: customerId,
-          season_year: seasonYear,
-          staged_date: stagedDate,
-          notes,
-          status: "in_progress",
-        })
-        .select("id")
-        .single();
-
-      if (headerErr || !headerData) {
-        const msg = headerErr?.message ?? "Failed to create staged delivery header";
-        const out: ToolOutput = {
-          success: false,
-          draft_type: "staged_delivery",
-          staged_delivery_id: null,
-          lines_saved: 0,
-          tool_error: true,
-          tool_error_message: msg,
-        };
+      let result;
+      try {
+        result = await writeTransaction(userClient, "stage", {
+          header: { customer_id: customerId, season_year: seasonYear, staged_date: stagedDate, notes },
+          items: draft.items.map((item) => ({
+            product_id: item.product.resolved_product_id,
+            treatment_id: item.treatment.resolved_treatment_id,
+            package_type: ["seedpak", "tote"].includes((item.package_type.resolved_package_type ?? "Bag").toLowerCase()) ? "tote" : "bag",
+            units_staged: item.units_staged.resolved_units,
+          })),
+        }, input.draft_id);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Save failed";
+        const out: ToolOutput = { success: false, draft_type: "staged_delivery", staged_delivery_id: null, lines_saved: 0, tool_error: true, tool_error_message: msg };
         await logCall(serviceClient, threadId, userId, input, out, "error", msg);
         return out;
       }
-
-      const stagedDeliveryId = (headerData as { id: string }).id;
-
-      // ── 8. Insert staged_delivery_items ───────────────────────────────────
-      interface StagedItemInsertRow {
-        staged_delivery_id: string;
-        product_id: string;
-        treatment_id: string;
-        seed_size: string | null;
-        package_type: string;
-        units_staged: number;
-      }
-
-      const itemRows: StagedItemInsertRow[] = draft.items.map((item) => {
-        const displayPkg = item.package_type.resolved_package_type ?? "Bag";
-        const packageType =
-          displayPkg.toLowerCase() === "seedpak" ? "tote" : "bag";
-        const seedSize =
-          item.seed_size.status === "not_required"
-            ? null
-            : (item.seed_size.resolved_seed_size ?? null);
-
-        return {
-          staged_delivery_id: stagedDeliveryId,
-          product_id: item.product.resolved_product_id!,
-          treatment_id: item.treatment.resolved_treatment_id!,
-          seed_size: seedSize,
-          package_type: packageType,
-          units_staged: item.units_staged.resolved_units!,
-        };
-      });
-
-      const { error: itemsErr } = await userClient
-        .from("staged_delivery_items")
-        .insert(itemRows);
-
-      if (itemsErr) {
-        const msg = itemsErr.message ?? "Failed to insert staged delivery items";
-        // Header was already inserted — report the partial failure clearly.
-        // The header row has no items and will not affect inventory since the
-        // staged CTE in v_on_hand_inventory joins through staged_delivery_items.
-        const out: ToolOutput = {
-          success: false,
-          draft_type: "staged_delivery",
-          staged_delivery_id: stagedDeliveryId,
-          lines_saved: 0,
-          tool_error: true,
-          tool_error_message: `Header was saved (${stagedDeliveryId}) but items failed: ${msg}. Please check the Staged Deliveries page.`,
-        };
-        await logCall(serviceClient, threadId, userId, input, out, "error", msg);
-        return out;
-      }
-
+      const stagedDeliveryId = result.id!;
       const out: ToolOutput = {
         success: true,
         draft_type: "staged_delivery",
         staged_delivery_id: stagedDeliveryId,
-        lines_saved: itemRows.length,
+        lines_saved: draft.items.length,
       };
       await logCall(serviceClient, threadId, userId, input, out, "success", null);
       return out;

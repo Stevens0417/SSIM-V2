@@ -46,6 +46,10 @@ const FORBIDDEN_KEYWORDS = [
   "LOCK",
   "EXPLAIN",
   "CALL",
+  "SET_CONFIG",
+  "SSIM_WRITE_V1",
+  "SSIM_INTERNAL",
+  "SSIM_SIZE_AUDIT",
 ];
 
 export interface ValidationResult {
@@ -97,6 +101,10 @@ export function validateApprovedQuery(sql: string): ValidationResult {
     if (re.test(stripped)) {
       return { valid: false, reason: `Forbidden keyword: ${kw}` };
     }
+  }
+
+  if (/ssim[_\s".]/i.test(stripped)) {
+    return { valid: false, reason: "Application write and internal functions are not available to read-only SQL" };
   }
 
   // Collect CTE names — they are valid FROM/JOIN targets

@@ -4,6 +4,7 @@ export interface ReplantPrintItem {
   product: string;
   treatment: string;
   units: number;
+  packageType?: string;
 }
 
 export interface ReplantPrintCustomer {
@@ -106,6 +107,7 @@ export default function ReplantPrintView({
             <tr>
               <th className={styles.colProduct}>Product</th>
               <th className={styles.colTreatment}>Treatment</th>
+                <th className={styles.colPkg}>Package</th>
               <th className={styles.colUnits}>Units Replanted</th>
             </tr>
           </thead>
@@ -114,6 +116,7 @@ export default function ReplantPrintView({
               <tr key={i}>
                 <td>{it.product}</td>
                 <td>{it.treatment}</td>
+                  <td>{(it.packageType === "tote" || it.packageType === "Seedpak") ? "Seedpak" : it.packageType ? "Bag" : "—"}</td>
                 <td className={styles.numCell}>{it.units}</td>
               </tr>
             ))}
@@ -122,10 +125,11 @@ export default function ReplantPrintView({
                 <td>&nbsp;</td>
                 <td />
                 <td />
+                <td />
               </tr>
             ))}
             <tr className={styles.totalRow}>
-              <td colSpan={2}>TOTAL UNITS</td>
+              <td colSpan={3}>TOTAL UNITS</td>
               <td className={styles.numCell}>{totalUnits}</td>
             </tr>
           </tbody>

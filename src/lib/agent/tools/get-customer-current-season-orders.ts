@@ -36,7 +36,7 @@ interface OrderRow {
   farm_name: string | null;
   product_name: string;
   treatment_name: string | null;
-  seed_size: string | null;
+
   package_type: string | null;
   units_ordered: number;
   early_pay: boolean | null;
@@ -79,7 +79,6 @@ const SELECT_COLS = [
   "farm_name",
   "product_name",
   "treatment_name",
-  "seed_size",
   "package_type",
   "units_ordered",
   "early_pay",
@@ -340,7 +339,7 @@ export function makeGetCustomerCurrentSeasonOrdersTool(
           farm_name: (r.farm_name as string | null) ?? null,
           product_name: r.product_name as string,
           treatment_name: (r.treatment_name as string | null) ?? null,
-          seed_size: (r.seed_size as string | null) ?? null,
+
           package_type: toDisplayPackageType(r.package_type as string | null),
           units_ordered: r.units_ordered as number,
           early_pay: (r.early_pay as boolean | null) ?? null,

@@ -1,5 +1,8 @@
 # Agent Tool Set
 
+> Current size-free contracts and transactional save policy: [seed size removal design](03_Data/seed_size_removal_design.md).
+
+
 All tools query approved views only (never raw tables). All tools are user-scoped. Tool calls are logged to `agent_tool_calls`.
 
 ---
@@ -18,20 +21,20 @@ All tools query approved views only (never raw tables). All tools are user-scope
 - "How many Seedpaks do I have?"
 - "Do I have any PONCHO treated seed left?"
 
-**Inputs (all optional):** `productName`, `treatmentName`, `packageType` (Bag/Seedpak), `seedSize`
+**Inputs (all optional):** `productName`, `treatmentName`, `packageType` (Bag/Seedpak)
 
 **Note:** `minAvailableUnits` was removed. Filtering by available_units at query level excluded staged-only rows (physical=0, staged>0, available<0) which caused incorrect totals. All rows are always returned.
 
 **Output:** `rows[]`, `total_physical_units_on_hand`, `total_staged_units`, `total_available_units`, `has_staged_inventory`, `has_negative_physical_inventory`, `has_negative_available_inventory`, `negative_available_rows[]`, `row_count`, optional `truncated`
 
 **Multi-row aggregation:**
-- A product filter can return multiple rows (different seed sizes, package types, or staged-only combinations that exist in staged deliveries but not in received shipments).
+- A product filter can return multiple rows (different treatments or package types, or staged-only combinations that exist in staged deliveries but not in received shipments).
 - The `total_*` fields aggregate ALL matching rows including rows where `physical_units_on_hand = 0` and `staged_units > 0`.
 - The agent must use `total_available_units` as the headline answer — never an individual row's `available_units` field.
 - When `row_count > 1` for a single product, the agent shows the breakdown after the headline total.
 
 **Staged-only rows:**
-- `v_on_hand_inventory` includes rows where `physical_units_on_hand = 0` and `staged_units > 0`. These are product/treatment/seed_size combinations that exist in staged deliveries but have no corresponding Bayer shipment receipt.
+- `v_on_hand_inventory` includes rows where `physical_units_on_hand = 0` and `staged_units > 0`. These are product/treatment combinations that exist in staged deliveries but have no corresponding Bayer shipment receipt.
 - These rows have negative `available_units` and MUST contribute to `total_available_units`. They must never be filtered out.
 - If `has_staged_inventory: true`, the agent must mention staged units and must NOT say "no units are currently staged."
 
@@ -105,7 +108,7 @@ All tools query approved views only (never raw tables). All tools are user-scope
 - "Is [customer]'s order complete?"
 - "Show me open balances for [customer]."
 
-**Inputs:** `customerName` (required), `seasonYear`, `productName`, `treatmentName`, `packageType`, `seedSize`, `openOnly`
+**Inputs:** `customerName` (required), `seasonYear`, `productName`, `treatmentName`, `packageType`, `openOnly`
 
 **Output:** `rows[]`, `total_units_ordered`, `total_units_delivered`, `total_units_remaining`, `row_count`, `customer_name_matched`, `matched_by`, `matched_customer_count`, `matched_customers[]`, `resolved_season_year`, `season_source`, `requested_season_year`, `user_explicitly_requested_season`, optional `truncated`
 
@@ -123,7 +126,7 @@ All tools query approved views only (never raw tables). All tools are user-scope
 
 **`matched_by`** — `"customer_name"` | `"farm_name"` | `"both"` | `"none"`. `"both"` = partial match across both fields (broadest fallback). `"none"` = no results found.
 
-**Aggregation:** View is at order_item grain. Tool aggregates to customer+product+treatment+seed_size+package_type grain in TypeScript. `openOnly` filter is applied after aggregation (not at query level) so partial-completion scenarios are handled correctly.
+**Aggregation:** View is at order_item grain. Tool aggregates to customer+product+treatment+package_type grain in TypeScript. `openOnly` filter is applied after aggregation (not at query level) so partial-completion scenarios are handled correctly.
 
 **Sort:** open → partial → complete → overdelivered, then by customer_name, then by product_name.
 
@@ -149,11 +152,11 @@ All tools query approved views only (never raw tables). All tools are user-scope
 - "Which customers have staged deliveries?"
 - "What products are staged but not yet delivered?"
 
-**Inputs (all optional):** `customerName`, `productName`, `treatmentName`, `packageType` (Bag/Seedpak), `seedSize`, `seasonYear`
+**Inputs (all optional):** `customerName`, `productName`, `treatmentName`, `packageType` (Bag/Seedpak), `seasonYear`
 
 **Output:** `resolved_season_year`, `season_source`, `rows[]`, `total_units_staged`, `staged_delivery_count` (unique staged_delivery_ids), `row_count`, `matched_customers[]`, `matched_by`
 
-**Row fields:** `staged_delivery_id`, `staged_delivery_item_id`, `staged_date`, `customer_name`, `farm_name`, `product_name`, `treatment_name`, `seed_size`, `package_type` (Bag/Seedpak), `units_staged`, `notes`, `status` (always "in_progress")
+**Row fields:** `staged_delivery_id`, `staged_delivery_item_id`, `staged_date`, `customer_name`, `farm_name`, `product_name`, `treatment_name`, `package_type` (Bag/Seedpak), `units_staged`, `notes`, `status` (always "in_progress")
 
 **View pre-filter:** `v_agent_staged_deliveries` is pre-filtered to `status = 'in_progress'`. Converted and cancelled staged deliveries are not returned.
 
@@ -178,13 +181,13 @@ All tools query approved views only (never raw tables). All tools are user-scope
 **Use cases:**
 - "I delivered 5 units of DKC 103-93 FUNGICIDE to Scott Glasgow today"
 - "Record a delivery for John Smith: DKC 94-94 PONCHO, 10 units, Bag"
-- "Enter a delivery — customer Adam Stevens, DKC 100-01 FUNGICIDE 3 units AR size, yesterday"
+- "Enter a delivery — customer Adam Stevens, DKC 100-01 FUNGICIDE 3 units, yesterday"
 - "Log multi-line delivery: [product/treatment/units] and [product/treatment/units] for [customer]"
 
 **Inputs:**
 - `customerName` (required) — customer or farm name, partial OK
 - `deliveryDate` (required) — pass exactly what the user said: "today", "yesterday", "tomorrow", or a YYYY-MM-DD string. Never convert relative words to ISO; the backend resolves them.
-- `items` (required) — array of `{productName, treatmentName, units, seedSize?, packageType?}`
+- `items` (required) — array of `{productName, treatmentName, units, packageType?}`
 - `seasonYear` (optional) — only if user explicitly stated a year
 - `notes` (optional)
 
@@ -195,7 +198,6 @@ All tools query approved views only (never raw tables). All tools are user-scope
 - `DateDraft`: `{resolved_date: string, date_source: "explicit"|"today_default", user_explicitly_requested_date: boolean, status: "resolved"}`
 - `ResolvedItem.product`: `{status: "resolved"|"ambiguous"|"missing", resolved_product_id, resolved_product_name, options?[]}`
 - `ResolvedItem.treatment`: `{status: "resolved"|"ambiguous"|"missing", resolved_treatment_id, resolved_treatment_name, options?[]}`
-- `ResolvedItem.seed_size`: `{status: "resolved"|"missing"|"not_required"|"ambiguous", resolved_seed_size, options[]}`
 - `ResolvedItem.package_type`: defaults to "Bag" when not specified
 - `ResolvedItem.units_delivered`: `{status: "resolved"|"missing"|"invalid", resolved_units}`
 - `ResolvedItem.warnings[]` — inventory availability warnings per line
@@ -204,7 +206,6 @@ All tools query approved views only (never raw tables). All tools are user-scope
 - Customer: three-step matching (exact customer_name → exact farm_name → partial OR both)
 - Product: ILIKE filter against current season's `v_pricing_options` rows
 - Treatment: ILIKE filter on product's pricing rows; returns available treatments on miss
-- Seed size: only required for corn (`crop = 'corn'`). Options fetched from `v_on_hand_inventory` by product_id + treatment_id.
 - Package type: defaults to Bag when not specified by user
 - Units: must be a positive whole number
 
@@ -213,9 +214,9 @@ All tools query approved views only (never raw tables). All tools are user-scope
 2. If the user mentioned a date, interprets the model's `deliveryDate` using real server time ("today" → `new Date()`, not training-data date).
 `date_source: "today_default"` indicates the date was not user-specified; `"explicit"` indicates the user stated it.
 
-**Inventory availability check:** After all fields resolve, queries `v_on_hand_inventory` by exact (product_id, treatment_id, seed_size, package_type) key to check available_units. Adds a warning per line if the delivery would exceed available inventory.
+**Inventory availability check:** After all fields resolve, queries `v_on_hand_inventory` by exact (product_id, treatment_id, package_type) key to check available_units. Adds a warning per line if the delivery would exceed available inventory.
 
-**ready_for_confirmation:** `true` when `missing_fields` is empty. The agent should present the full summary and ask for confirmation. After user confirms, the agent informs them that saving is not yet available.
+**ready_for_confirmation:** `true` when `missing_fields` is empty. The agent should present the full summary and ask for confirmation. After the user confirms, the matching save-confirmed tool performs the transaction.
 
 **draft_id:** When `ready_for_confirmation: true`, the output includes `draft_id` — the UUID of the `agent_tool_calls` row that logged this call. The model passes this to `save_confirmed_delivery`. The stored `output_json` in `agent_tool_calls` does not include `draft_id` itself (it is set after logging to avoid a self-referential circular dependency).
 
@@ -254,20 +255,20 @@ If neither matches → returns `{ success: false, not_confirmed: true }` without
 Queries `agent_tool_calls` by `id = draft_id` AND `tool_name = 'draft_delivery_from_chat'` via `userClient`. RLS (`user_id = auth.uid()`) enforces ownership — a user cannot look up another user's draft.
 
 **Re-validation of the draft:**
-- Checks `output_json.ready_for_confirmation === true`
+- Requires `output_json.contract_version === "size-free-v1"` and `ready_for_confirmation === true`. Older pending drafts must be regenerated and reconfirmed.
 - Checks all required header fields present: `customer.resolved_customer_id`, `delivery_date.resolved_date`, `season_year.resolved_season_year`
 - Checks all items have resolved `product_id`, `treatment_id`, `units`
 - Returns `tool_error` if any check fails
 
 **Order matching:**
-Server-side port of `findOrderLineMatches` from `orderMatching.service.ts`. Identical logic, but accepts a `SupabaseClient` parameter instead of calling `getSupabaseBrowserClient()`. Priority: early-pay lines first → oldest `order_date` → earliest `created_at` → stable `order_id` tiebreak. Shared `openUnits` map prevents over-allocation across multiple delivery lines in the same request.
+Manual and chat saves share `ssim_write_v1` and its database allocator. Priority is early-pay first, then oldest order date/creation, order ID and item ID. The authenticated RPC locks current facts, tracks units across all input lines, and inserts linked splits plus explicit unlinked excess in one transaction. Returns use recorded returnable linked movements rather than outstanding demand. Historical links are never rematched.
 
 **Delivery rows:**
 - One row per matched order allocation (linked: `order_id` + `order_item_id` set)
 - One unlinked row for any units not covered by open order lines (`order_id: null`, `order_item_id: null`)
-- All rows inserted in a single `.insert(rows)` call — atomic at the Postgres statement level
-- `user_id` is set by the `trg_deliveries_set_user_id` trigger (`set_child_user_id()`) — not passed explicitly
-- RLS policy `deliveries_insert_own` checks `user_id = auth.uid()` — satisfied by the trigger
+- Header, allocations and rows commit together in the shared RPC; the draft ID is the idempotency request key.
+- `user_id` is derived from `auth.uid()` inside the transaction; caller ownership fields are rejected.
+- Existing RLS and per-ID ownership validation apply to every supplied relationship.
 
 **Notes:** Read from `input_json.notes` of the draft tool-call row. Applied to all delivery rows for this request.
 

@@ -1,3 +1,4 @@
+import { WRITE_CONTRACT } from "@/lib/transactions";
 import { tool, jsonSchema } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -28,7 +29,7 @@ interface DraftItemInput {
   productName: string;
   treatmentName: string;
   units: number;
-  seedSize?: string;
+
   packageType?: string;
 }
 
@@ -85,13 +86,6 @@ interface TreatmentDraft {
   options?: string[];
 }
 
-interface SeedSizeDraft {
-  input: string | null;
-  resolved_seed_size: string | null;
-  status: "resolved" | "missing" | "not_required" | "ambiguous";
-  options: string[];
-}
-
 interface PackageTypeDraft {
   input: string | null;
   resolved_package_type: string | null;
@@ -109,13 +103,14 @@ interface ResolvedItem {
   line_index: number;
   product: ProductDraft;
   treatment: TreatmentDraft;
-  seed_size: SeedSizeDraft;
+
   package_type: PackageTypeDraft;
   units_returned: UnitsReturnedDraft;
   warnings: string[];
 }
 
 interface ToolOutput {
+  contract_version: typeof WRITE_CONTRACT;
   draft_type: "return";
   customer: CustomerDraft;
   return_date: DateDraft;
@@ -330,63 +325,6 @@ async function resolveItem(
     };
   }
 
-  // ── Seed size ──────────────────────────────────────────────────────────────
-  let seedSizeDraft: SeedSizeDraft;
-  const isCorn = resolvedCrop?.toLowerCase() === "corn";
-
-  if (!isCorn) {
-    seedSizeDraft = {
-      input: item.seedSize ?? null,
-      resolved_seed_size: null,
-      status: "not_required",
-      options: [],
-    };
-  } else if (resolvedProductId === null || resolvedTreatmentId === null) {
-    seedSizeDraft = {
-      input: item.seedSize ?? null,
-      resolved_seed_size: item.seedSize ? item.seedSize.toUpperCase().trim() : null,
-      status: item.seedSize ? "resolved" : "missing",
-      options: [],
-    };
-  } else {
-    // Corn with resolved product/treatment — fetch seed size options from inventory
-    const { data: invSizes } = await userClient
-      .from("v_on_hand_inventory")
-      .select("seed_size")
-      .eq("product_id", resolvedProductId)
-      .eq("treatment_id", resolvedTreatmentId);
-
-    const seedSizeOptions = [
-      ...new Set(
-        ((invSizes ?? []) as Array<{ seed_size: string | null }>)
-          .map((r) => r.seed_size)
-          .filter((s): s is string => s !== null && s.trim() !== "")
-      ),
-    ].sort();
-
-    if (!item.seedSize) {
-      seedSizeDraft = {
-        input: null,
-        resolved_seed_size: null,
-        status: "missing",
-        options: seedSizeOptions,
-      };
-    } else {
-      const normalizedSize = item.seedSize.toUpperCase().trim();
-      seedSizeDraft = {
-        input: item.seedSize,
-        resolved_seed_size: normalizedSize,
-        status: "resolved",
-        options: seedSizeOptions,
-      };
-      if (seedSizeOptions.length > 0 && !seedSizeOptions.includes(normalizedSize)) {
-        warnings.push(
-          `Seed size "${normalizedSize}" for ${productDraft.resolved_product_name ?? item.productName} / ${treatmentDraft.resolved_treatment_name ?? item.treatmentName} was not found in current inventory. Known sizes: ${seedSizeOptions.join(", ")}.`
-        );
-      }
-    }
-  }
-
   // ── Package type ───────────────────────────────────────────────────────────
   let packageTypeDraft: PackageTypeDraft;
 
@@ -425,7 +363,7 @@ async function resolveItem(
     line_index: lineIndex,
     product: productDraft,
     treatment: treatmentDraft,
-    seed_size: seedSizeDraft,
+
     package_type: packageTypeDraft,
     units_returned: unitsDraft,
     warnings,
@@ -473,7 +411,7 @@ export function makeDraftReturnFromChatTool(
   return tool<ToolInput, ToolOutput>({
     description:
       "Extracts a return from the user's natural language, resolves all fields " +
-      "(customer, product, treatment, seed size, package type, units returned) against live database records, " +
+      "(customer, product, treatment, package type, units returned) against live database records, " +
       "and returns a structured draft with validation status and options for any missing fields. " +
       "Supports multiple return lines in a single call. " +
       "Does NOT save — use this tool to build and validate the draft, then present it to the user " +
@@ -519,11 +457,7 @@ export function makeDraftReturnFromChatTool(
                 type: "number",
                 description: "Number of units being returned. Must be a positive whole number.",
               },
-              seedSize: {
-                type: "string",
-                description:
-                  'Seed size only if stated by the user. Examples: "AR", "AF2", "P26". Omit if not mentioned.',
-              },
+
               packageType: {
                 type: "string",
                 description:
@@ -584,6 +518,7 @@ export function makeDraftReturnFromChatTool(
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Customer lookup failed";
         const errorOutput: ToolOutput = {
+        contract_version: WRITE_CONTRACT,
           draft_type: "return",
           customer: {
             input: input.customerName,
@@ -659,13 +594,7 @@ export function makeDraftReturnFromChatTool(
               : `treatment for ${lbl} (available: ${(ri.treatment.options ?? []).join(", ")})`
           );
         }
-        if (ri.seed_size.status === "missing") {
-          const opts =
-            ri.seed_size.options.length > 0
-              ? ` — options: ${ri.seed_size.options.join(", ")}`
-              : "";
-          missingFields.push(`seed size for ${lbl}${opts}`);
-        }
+
         if (ri.units_returned.status !== "resolved") {
           missingFields.push(
             ri.units_returned.status === "invalid"
@@ -680,6 +609,7 @@ export function makeDraftReturnFromChatTool(
       const ready_for_confirmation = missingFields.length === 0;
 
       const output: ToolOutput = {
+        contract_version: WRITE_CONTRACT,
         draft_type: "return",
         customer: customerDraft,
         return_date: returnDateDraft,

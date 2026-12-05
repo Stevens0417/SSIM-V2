@@ -13,9 +13,12 @@ interface StagedRow {
   customer_id: string;
   staged_date: string;
   notes: string | null;
+  product_id: string;
+  treatment_id: string;
+  package_type: string;
   product_name: string;
   treatment_name: string;
-  seed_size: string | null;
+
   units_staged: number;
 }
 
@@ -51,7 +54,7 @@ export default function StagedDeliveryPrintByIdPage() {
 
       const { data: rows, error: rowsErr } = await supabase
         .from("v_staged_deliveries")
-        .select("customer_id, staged_date, notes, product_name, treatment_name, seed_size, units_staged")
+        .select("customer_id, staged_date, notes, product_id, treatment_id, package_type, product_name, treatment_name, units_staged")
         .eq("staged_delivery_id", id);
 
       if (cancelled) return;
@@ -63,10 +66,10 @@ export default function StagedDeliveryPrintByIdPage() {
       const stagedRows = rows as StagedRow[];
       const anchor = stagedRows[0];
 
-      // Aggregate units by (product_name, treatment_name, seed_size).
+      // Aggregate units by (product_name, treatment_name).
       const itemMap = new Map<string, DeliveryPrintItem>();
       for (const row of stagedRows) {
-        const key = `${row.product_name}||${row.treatment_name}||${row.seed_size ?? ""}`;
+        const key = `${row.product_id}||${row.treatment_id}||${row.package_type}`;
         const existing = itemMap.get(key);
         if (existing) {
           existing.units += row.units_staged;
@@ -74,6 +77,7 @@ export default function StagedDeliveryPrintByIdPage() {
           itemMap.set(key, {
             product: row.product_name,
             treatment: row.treatment_name,
+            packageType: row.package_type,
             units: row.units_staged,
           });
         }

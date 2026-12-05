@@ -20,13 +20,13 @@ interface ToolInput {
   productName?: string;
   treatmentName?: string;
   packageType?: string;
-  seedSize?: string;
+
 }
 
 interface InventoryRow {
   product_name: string;
   treatment_name: string | null;
-  seed_size: string | null;
+
   package_type: string | null;
   // replanted_units = seed handed to customers to re-plant failed fields (physically left the warehouse)
   replanted_units: number;
@@ -66,7 +66,7 @@ export function makeGetOnHandInventoryTool(
   return tool<ToolInput, ToolOutput>({
     description:
       "Returns current inventory for the authenticated user. " +
-      "IMPORTANT — multi-row aggregation: a product filter can return MULTIPLE rows (different seed sizes, package types, or staged-only combinations). " +
+      "IMPORTANT — multi-row aggregation: a product filter can return MULTIPLE rows (different treatments, package types, or staged-only combinations). " +
       "The pre-computed `total_*` fields aggregate ALL matching rows including rows where physical_units_on_hand = 0 but staged_units > 0. " +
       "Always use `total_available_units` as the headline answer — never an individual row's `available_units`. " +
       "Each row includes: `replanted_units` (seed handed to customers to re-plant failed fields — already subtracted from physical, NOT staged), " +
@@ -74,9 +74,9 @@ export function makeGetOnHandInventoryTool(
       "`staged_units` (reserved in active staged deliveries, set aside for customers but not yet delivered), and " +
       "`available_units` (physical_units_on_hand − staged_units — what can still be committed). " +
       "When explaining a calculation or breakdown, include replants: received − delivered − replanted + returned − staged = available. " +
-      "Rows where physical_units_on_hand = 0 AND staged_units > 0 are included and MUST contribute to the totals — they represent product set aside for delivery that was never formally received into inventory at that seed size. " +
+      "Rows where physical_units_on_hand = 0 AND staged_units > 0 are included and MUST contribute to the totals — they represent product set aside for delivery that was never formally received into inventory at that product/treatment/package. " +
       "Negative `available_units` means more has been staged or delivered than is physically on hand — surface this as a warning. " +
-      "Call this tool for any question about inventory levels, stock quantities, Bag or Seedpak quantities, seed sizes, or staged/reserved units.",
+      "Call this tool for any question about inventory levels, stock quantities, Bag or Seedpak quantities, or staged/reserved units.",
     inputSchema: jsonSchema<ToolInput>({
       type: "object",
       properties: {
@@ -95,22 +95,18 @@ export function makeGetOnHandInventoryTool(
           description:
             "Package type filter. Use 'Bag' when user asks about bags, 'Seedpak' when user asks about seedpaks. Omit if not specified.",
         },
-        seedSize: {
-          type: "string",
-          description:
-            "Exact seed size to filter by. Only set when the user specifies a seed size.",
-        },
+
       },
       additionalProperties: false,
     }),
     execute: async (input: ToolInput): Promise<ToolOutput> => {
-      const { productName, treatmentName, packageType, seedSize } = input;
+      const { productName, treatmentName, packageType } = input;
 
       // userClient carries the user's JWT so auth.uid() resolves correctly in the view
       let query = userClient
         .from("v_on_hand_inventory")
         .select(
-          "product_name, treatment_name, seed_size, package_type, units_replanted, units_on_hand, units_staged, available_units"
+          "product_name, treatment_name, package_type, units_replanted, units_on_hand, units_staged, available_units"
         )
         .order("product_name")
         .order("treatment_name")
@@ -125,9 +121,7 @@ export function makeGetOnHandInventoryTool(
       if (packageType) {
         query = query.eq("package_type", toDbPackageType(packageType));
       }
-      if (seedSize) {
-        query = query.eq("seed_size", seedSize);
-      }
+
       // No available_units filter at query level — staged-only rows with negative
       // available_units (physical=0, staged>0) must always be included so the
       // totals are correct. Filtering them out causes the tool to over-report availability.
@@ -153,7 +147,7 @@ export function makeGetOnHandInventoryTool(
         (row) => ({
           product_name: row.product_name as string,
           treatment_name: row.treatment_name as string | null,
-          seed_size: row.seed_size as string | null,
+
           package_type: toDisplayPackageType(row.package_type as string | null),
           // Map DB column names → output field names that are unambiguous for the LLM
           replanted_units: row.units_replanted as number,

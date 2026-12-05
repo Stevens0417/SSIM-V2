@@ -33,7 +33,7 @@ interface ToolInput {
   productName?: string;
   treatmentName?: string;
   packageType?: string;
-  seedSize?: string;
+
   seasonYear?: number;
 }
 
@@ -45,7 +45,7 @@ interface StagedDeliveryRow {
   farm_name: string | null;
   product_name: string;
   treatment_name: string | null;
-  seed_size: string | null;
+
   package_type: string | null; // display: "Bag" or "Seedpak"
   units_staged: number;
   notes: string | null;
@@ -67,7 +67,7 @@ interface ToolOutput {
 
 // Columns selected from v_agent_staged_deliveries
 const SELECT_COLS =
-  "staged_delivery_id, staged_delivery_item_id, customer_name, farm_name, season_year, staged_date, notes, product_name, treatment_name, seed_size, package_type, units_staged";
+  "staged_delivery_id, staged_delivery_item_id, customer_name, farm_name, season_year, staged_date, notes, product_name, treatment_name, package_type, units_staged";
 
 async function queryView(
   userClient: SupabaseClient,
@@ -105,9 +105,6 @@ async function queryView(
   if (input.packageType) {
     query = query.eq("package_type", toDbPackageType(input.packageType));
   }
-  if (input.seedSize) {
-    query = query.eq("seed_size", input.seedSize);
-  }
 
   const { data, error } = await query;
   if (error) throw new Error(error.message);
@@ -123,7 +120,7 @@ function mapRow(r: Record<string, unknown>): StagedDeliveryRow {
     farm_name: (r.farm_name as string | null) ?? null,
     product_name: r.product_name as string,
     treatment_name: (r.treatment_name as string | null) ?? null,
-    seed_size: (r.seed_size as string | null) ?? null,
+
     package_type: toDisplayPackageType(r.package_type as string | null),
     units_staged: r.units_staged as number,
     notes: (r.notes as string | null) ?? null,
@@ -179,10 +176,7 @@ export function makeGetStagedDeliveriesTool(
           type: "string",
           description: "Filter by package type: 'Bag' or 'Seedpak'. Omit if not specified.",
         },
-        seedSize: {
-          type: "string",
-          description: "Filter by exact seed size. Omit if not specified.",
-        },
+
         seasonYear: {
           type: "number",
           description:

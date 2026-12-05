@@ -25,10 +25,10 @@ export default function InventoryPrintView({ rows, printDate }: Props) {
 
   const renderRows = (subset: InventoryPrintRow[]) =>
     subset.map((row, i) => (
-      <tr key={`${row.product_id}-${row.treatment_id}-${row.seed_size ?? ""}-${row.package_type ?? ""}-${i}`}>
+      <tr key={`${row.product_id}-${row.treatment_id}-${row.package_type ?? ""}-${i}`}>
         <td>{row.product_name}</td>
         <td>{row.treatment_name}</td>
-        <td className={styles.center}>{row.seed_size || "—"}</td>
+
         <td className={styles.center}>{fmtPackageType(row.package_type)}</td>
         <td className={styles.right}>{row.units_on_hand.toLocaleString()}</td>
         <td className={styles.right}>{row.units_staged.toLocaleString()}</td>
@@ -41,7 +41,7 @@ export default function InventoryPrintView({ rows, printDate }: Props) {
     totals: { onHand: number; staged: number; available: number },
   ) => (
     <tr className={styles.cropTotal}>
-      <td colSpan={4}>{label}</td>
+      <td colSpan={3}>{label}</td>
       <td className={styles.right}>{totals.onHand.toLocaleString()}</td>
       <td className={styles.right}>{totals.staged.toLocaleString()}</td>
       <td className={styles.right}>{totals.available.toLocaleString()}</td>
@@ -64,7 +64,7 @@ export default function InventoryPrintView({ rows, printDate }: Props) {
         <colgroup>
           <col className={styles.colProduct} />
           <col className={styles.colTreatment} />
-          <col className={styles.colSize} />
+
           <col className={styles.colPkg} />
           <col className={styles.colPhysical} />
           <col className={styles.colStaged} />
@@ -74,7 +74,7 @@ export default function InventoryPrintView({ rows, printDate }: Props) {
           <tr>
             <th>Product</th>
             <th>Treatment</th>
-            <th className={styles.center}>Size</th>
+
             <th className={styles.center}>Pkg</th>
             <th className={styles.right}>Physical</th>
             <th className={styles.right}>Staged</th>
@@ -84,14 +84,14 @@ export default function InventoryPrintView({ rows, printDate }: Props) {
         <tbody>
           {cornRows.length > 0 && (
             <tr className={styles.cropDivider}>
-              <td colSpan={7}>Corn</td>
+              <td colSpan={6}>Corn</td>
             </tr>
           )}
           {renderRows(cornRows)}
           {cornRows.length > 0 && renderTotalRow("Corn Total", cornTotals)}
           {beanRows.length > 0 && (
             <tr className={styles.cropDivider}>
-              <td colSpan={7}>Soybean</td>
+              <td colSpan={6}>Soybean</td>
             </tr>
           )}
           {renderRows(beanRows)}

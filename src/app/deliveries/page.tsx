@@ -13,7 +13,7 @@ import {
   fetchPricingOptions,
   type PricingOption,
 } from "@/services/pricing.service";
-import { requiresSeedSize } from "@/lib/validation/seed-size";
+
 import {
   fetchCustomers,
   type CustomerOption,
@@ -29,7 +29,6 @@ import {
   type CustomerOrderStatusRow,
   type GroupEditPayload,
 } from "@/services/delivery.service";
-import { findOrderLineMatches } from "@/services/orderMatching.service";
 import {
   fetchPackagingProducts,
   fetchNoTreatmentId,
@@ -241,7 +240,7 @@ export default function DeliveriesPage() {
 
     // Validate each non-empty row
     for (const row of nonEmptyRows) {
-      const rowErr: { product?: boolean; treatment?: boolean; units?: boolean; seedSize?: boolean } = {};
+      const rowErr: { product?: boolean; treatment?: boolean; units?: boolean;  } = {};
       if (!row.productId) {
         rowErr.product = true;
         ok = false;
@@ -254,10 +253,7 @@ export default function DeliveriesPage() {
         rowErr.units = true;
         ok = false;
       }
-      if (requiresSeedSize(cropByProduct.get(row.productId)) && !row.seedSize?.trim()) {
-        rowErr.seedSize = true;
-        ok = false;
-      }
+
       if (Object.keys(rowErr).length > 0) {
         rErrors[row.id] = rowErr;
       }
@@ -287,67 +283,12 @@ export default function DeliveriesPage() {
 
     try {
       // Resolve and auto-allocate order lines for each row
-      const linesToMatch = rowsToSave.map((row) => ({
-        product_id: row.productId,
-        treatment_id: row.treatmentId,
-        seed_size: row.seedSize || null,
-        package_type: row.packageType,
-        units: row.units,
+      const payloadRows: DeliveryInsert[] = rowsToSave.map((row) => ({
+        delivery_date: deliveryDate, season_year: seasonYear!, customer_id: selectedCustomerId!,
+        product_id: row.productId, treatment_id: row.treatmentId,
+        units_delivered: row.units, package_type: row.packageType,
+        order_id: null, order_item_id: null, notes: notes.trim() || null,
       }));
-
-      const allAllocations = await findOrderLineMatches(
-        selectedCustomerId!,
-        seasonYear!,
-        linesToMatch
-      );
-
-      const payloadRows: DeliveryInsert[] = [];
-
-      for (let i = 0; i < rowsToSave.length; i++) {
-        const row = rowsToSave[i];
-        const allocations = allAllocations[i];
-        const base = {
-          delivery_date: deliveryDate,
-          season_year: seasonYear!,
-          customer_id: selectedCustomerId!,
-          product_id: row.productId,
-          treatment_id: row.treatmentId,
-          seed_size: row.seedSize || null,
-          package_type: row.packageType,
-          notes: notes.trim() || null,
-        };
-
-        if (allocations.length === 0) {
-          // No matching open order lines — save as unlinked
-          payloadRows.push({
-            ...base,
-            units_delivered: row.units,
-            order_id: null,
-            order_item_id: null,
-          });
-        } else {
-          let totalAllocated = 0;
-          for (const alloc of allocations) {
-            payloadRows.push({
-              ...base,
-              units_delivered: alloc.units,
-              order_id: alloc.order_id,
-              order_item_id: alloc.order_item_id,
-            });
-            totalAllocated += alloc.units;
-          }
-          // Any units beyond open order quantity go as an unlinked row
-          const remainder = row.units - totalAllocated;
-          if (remainder > 0) {
-            payloadRows.push({
-              ...base,
-              units_delivered: remainder,
-              order_id: null,
-              order_item_id: null,
-            });
-          }
-        }
-      }
 
       const result = await createDeliveryWithHeader(
         {
@@ -368,7 +309,7 @@ export default function DeliveriesPage() {
       }
     } catch (err) {
       console.error("Delivery save error:", err);
-      setSaveError("Could not save delivery. Please try again.");
+      setSaveError(err instanceof Error ? err.message : "Could not save delivery.");
     } finally {
       setIsSaving(false);
     }
@@ -402,6 +343,7 @@ export default function DeliveriesPage() {
     const printItems: DeliveryPrintItem[] = validLines.map((row) => ({
       product: row.product,
       treatment: row.treatment,
+      packageType: row.packageType,
       units: row.units,
     }));
 

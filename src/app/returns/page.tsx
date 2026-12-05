@@ -16,7 +16,7 @@ import {
   fetchPricingOptions,
   type PricingOption,
 } from "@/services/pricing.service";
-import { requiresSeedSize } from "@/lib/validation/seed-size";
+
 import {
   fetchCustomers,
   type CustomerOption,
@@ -35,7 +35,6 @@ import {
   type CustomerOrderStatusRow,
 } from "@/services/delivery.service";
 import CustomerOrderStatusTable from "@/components/deliveries/CustomerOrderStatusTable";
-import { findOrderLineMatches } from "@/services/orderMatching.service";
 import {
   fetchPackagingProducts,
   fetchNoTreatmentId,
@@ -242,7 +241,7 @@ export default function ReturnsPage() {
 
     // Validate each non-empty row
     for (const row of nonEmptyRows) {
-      const rowErr: { product?: boolean; treatment?: boolean; units?: boolean; seedSize?: boolean } = {};
+      const rowErr: { product?: boolean; treatment?: boolean; units?: boolean;  } = {};
       if (!row.productId) {
         rowErr.product = true;
         ok = false;
@@ -255,10 +254,7 @@ export default function ReturnsPage() {
         rowErr.units = true;
         ok = false;
       }
-      if (requiresSeedSize(cropByProduct.get(row.productId)) && !row.seedSize?.trim()) {
-        rowErr.seedSize = true;
-        ok = false;
-      }
+
       if (Object.keys(rowErr).length > 0) {
         rErrors[row.id] = rowErr;
       }
@@ -285,37 +281,12 @@ export default function ReturnsPage() {
     setIsSaving(true);
 
     try {
-      const linesToMatch = rowsToSave.map((row) => ({
-        product_id: row.productId,
-        treatment_id: row.treatmentId,
-        seed_size: row.seedSize || null,
-        package_type: row.packageType,
-        units: row.units,
+      const payloadRows: ReplantInsert[] = rowsToSave.map((row) => ({
+        return_date: replantDate, season_year: seasonYear!, customer_id: selectedCustomerId!,
+        product_id: row.productId, treatment_id: row.treatmentId,
+        units_returned: row.units, package_type: row.packageType,
+        order_id: null, order_item_id: null, notes: notes.trim() || null,
       }));
-
-      const allAllocations = await findOrderLineMatches(
-        selectedCustomerId!,
-        seasonYear!,
-        linesToMatch
-      );
-
-      const payloadRows: ReplantInsert[] = rowsToSave.map((row, i) => {
-        // Use highest-priority matching order line (first allocation), or null if none
-        const match = allAllocations[i][0] ?? null;
-        return {
-          return_date: replantDate,
-          season_year: seasonYear!,
-          customer_id: selectedCustomerId!,
-          product_id: row.productId,
-          treatment_id: row.treatmentId,
-          units_returned: row.units,
-          seed_size: row.seedSize || null,
-          package_type: row.packageType,
-          order_id: match?.order_id ?? null,
-          order_item_id: match?.order_item_id ?? null,
-          notes: notes.trim() || null,
-        };
-      });
 
       const result = await createReplants(payloadRows);
       setSaveSuccess(`Saved return (${result.ids.length} lines).`);
@@ -327,7 +298,7 @@ export default function ReturnsPage() {
       }
     } catch (err) {
       console.error("Return save error:", err);
-      setSaveError("Could not save return. Please try again.");
+      setSaveError(err instanceof Error ? err.message : "Could not save return.");
     } finally {
       setIsSaving(false);
     }
@@ -367,6 +338,7 @@ export default function ReturnsPage() {
       return {
         product: opt?.product_name ?? row.productId,
         treatment: opt?.treatment_name ?? row.treatmentId,
+        packageType: row.packageType,
         units: row.units,
       };
     });
@@ -441,7 +413,7 @@ export default function ReturnsPage() {
       product_id: string;
       treatment_id: string;
       units_returned: number;
-      seed_size: string | null;
+
       package_type: string;
       notes: string | null;
     }

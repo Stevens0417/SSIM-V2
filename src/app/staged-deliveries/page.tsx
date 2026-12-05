@@ -13,7 +13,7 @@ import {
   fetchPricingOptions,
   type PricingOption,
 } from "@/services/pricing.service";
-import { requiresSeedSize } from "@/lib/validation/seed-size";
+
 import {
   fetchCustomers,
   type CustomerOption,
@@ -239,7 +239,7 @@ export default function StagedDeliveriesPage() {
     const cropByProduct = new Map(pricingOptions.map((o) => [o.product_id, o.crop]));
 
     for (const row of nonEmptyRows) {
-      const rowErr: { product?: boolean; treatment?: boolean; units?: boolean; seedSize?: boolean } =
+      const rowErr: { product?: boolean; treatment?: boolean; units?: boolean;  } =
         {};
       if (!row.productId) {
         rowErr.product = true;
@@ -253,10 +253,7 @@ export default function StagedDeliveriesPage() {
         rowErr.units = true;
         ok = false;
       }
-      if (requiresSeedSize(cropByProduct.get(row.productId)) && !row.seedSize?.trim()) {
-        rowErr.seedSize = true;
-        ok = false;
-      }
+
       if (Object.keys(rowErr).length > 0) {
         rErrors[row.id] = rowErr;
       }
@@ -285,7 +282,7 @@ export default function StagedDeliveriesPage() {
       const itemInserts = rowsToSave.map((row) => ({
         product_id: row.productId,
         treatment_id: row.treatmentId,
-        seed_size: row.seedSize || null,
+
         package_type: row.packageType,
         units_staged: row.units,
       }));
@@ -308,7 +305,7 @@ export default function StagedDeliveriesPage() {
       setRowErrors({});
     } catch (err) {
       console.error("Staged delivery save error:", err);
-      setSaveError("Could not save staged delivery. Please try again.");
+      setSaveError(err instanceof Error ? err.message : "Could not save staged delivery.");
     } finally {
       setIsSaving(false);
     }
@@ -343,6 +340,7 @@ export default function StagedDeliveriesPage() {
     const printItems: StagedDeliveryPrintItem[] = validLines.map((row) => ({
       product: row.product,
       treatment: row.treatment,
+      packageType: row.packageType,
       units: row.units,
     }));
 
@@ -366,7 +364,7 @@ export default function StagedDeliveriesPage() {
     const uniqueIds = new Set(stagedRows.map((r) => r.staged_delivery_id));
     const totalUnits = stagedRows.reduce((s, r) => s + r.units_staged, 0);
 
-    // Sort: customer name → staged date → product → treatment → seed size → package type
+    // Sort: customer name → staged date → product → treatment → package type
     const cmp = (a: string | null, b: string | null) =>
       (a ?? "").localeCompare(b ?? "");
     const sorted = [...stagedRows].sort(
@@ -375,7 +373,6 @@ export default function StagedDeliveriesPage() {
         cmp(a.staged_date, b.staged_date) ||
         cmp(a.product_name, b.product_name) ||
         cmp(a.treatment_name, b.treatment_name) ||
-        cmp(a.seed_size, b.seed_size) ||
         cmp(a.package_type, b.package_type)
     );
 
@@ -399,7 +396,7 @@ export default function StagedDeliveriesPage() {
         stagedDate: r.staged_date,
         product: r.product_name,
         treatment: r.treatment_name,
-        seedSize: r.seed_size,
+
         packageType: r.package_type,
         unitsStaged: r.units_staged,
         notes: r.notes ?? "",

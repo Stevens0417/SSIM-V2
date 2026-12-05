@@ -39,7 +39,7 @@ export interface MovementSummaryRow {
   product_name: string;
   treatment_id: string;
   treatment_name: string;
-  seed_size: string | null;
+
   package_type: string;
   units_delivered: number;
   units_returned: number;
@@ -69,7 +69,7 @@ function sortByDateThenProduct<T extends { product_name: string }>(
 
 /**
  * Group deliveries, returns, and replants by
- * product + treatment + seed_size + package_type and compute
+ * product + treatment + package_type and compute
  * net_physical_units for each group.
  *
  * Pure function — exported for unit testing.
@@ -84,16 +84,16 @@ export function buildMovementSummary(
   const keyOf = (r: {
     product_id: string;
     treatment_id: string;
-    seed_size: string | null;
+
     package_type: string;
-  }) => `${r.product_id}|${r.treatment_id}|${r.seed_size ?? ""}|${r.package_type}`;
+  }) => `${r.product_id}|${r.treatment_id}|${r.package_type}`;
 
   const ensure = (r: {
     product_id: string;
     product_name: string;
     treatment_id: string;
     treatment_name: string;
-    seed_size: string | null;
+
     package_type: string;
   }): MovementSummaryRow => {
     const key = keyOf(r);
@@ -104,7 +104,7 @@ export function buildMovementSummary(
         product_name: r.product_name,
         treatment_id: r.treatment_id,
         treatment_name: r.treatment_name,
-        seed_size: r.seed_size,
+
         package_type: r.package_type,
         units_delivered: 0,
         units_returned: 0,
@@ -132,14 +132,12 @@ export function buildMovementSummary(
       row.units_delivered + row.units_replanted - row.units_returned;
   }
 
-  // Sort: product_name asc, treatment_name asc, seed_size asc, package_type asc
+  // Sort: product_name asc, treatment_name asc asc, package_type asc
   rows.sort((a, b) => {
     const p = a.product_name.localeCompare(b.product_name);
     if (p !== 0) return p;
     const t = a.treatment_name.localeCompare(b.treatment_name);
     if (t !== 0) return t;
-    const s = (a.seed_size ?? "").localeCompare(b.seed_size ?? "");
-    if (s !== 0) return s;
     return a.package_type.localeCompare(b.package_type);
   });
 
