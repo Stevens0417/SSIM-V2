@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import { openai } from "@ai-sdk/openai";
 import { generateText, stepCountIs } from "ai";
 import { AGENT_MAIN_MODEL } from "@/lib/agent/model-config";
+import { returnDraftStep } from "@/lib/agent/return-draft-step";
 import { getSupabaseServerClient } from "@/lib/supabase/serverClient";
 import {
   makeGetOnHandInventoryTool,
@@ -1303,6 +1304,7 @@ export async function POST(req: NextRequest) {
       system: SYSTEM_PROMPT + pendingDraftSection + pendingReplantDraftSection + pendingReturnDraftSection + pendingStagedDeliveryDraftSection + pendingConversionSection,
       messages: contextMessages,
       tools,
+      prepareStep: ({ stepNumber }) => returnDraftStep(content, stepNumber),
       stopWhen: stepCountIs(5),
     });
     assistantText = text;
