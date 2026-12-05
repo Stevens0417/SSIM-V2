@@ -41,6 +41,7 @@ import {
   type PackagingProduct,
 } from "@/services/products.service";
 import styles from "./returns.module.css";
+import { buildReturnPrintItems } from "@/lib/return-print-items";
 
 function todayISO(): string {
   const d = new Date();
@@ -331,17 +332,9 @@ export default function ReturnsPage() {
     };
 
     // Build print items from valid lines
-    const printItems: ReturnPrintItem[] = validLines.map((row) => {
-      const opt = pricingOptions.find(
-        (o) => o.product_id === row.productId && o.treatment_id === row.treatmentId
-      );
-      return {
-        product: opt?.product_name ?? row.productId,
-        treatment: opt?.treatment_name ?? row.treatmentId,
-        packageType: row.packageType,
-        units: row.units,
-      };
-    });
+    const printItems: ReturnPrintItem[] = buildReturnPrintItems(
+      validLines, pricingOptions, packagingProducts, noTreatmentId
+    );
 
     // Store in sessionStorage and navigate
     const printData = {
