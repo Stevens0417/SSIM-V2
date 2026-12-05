@@ -175,9 +175,8 @@
 }
 
 /* Column widths */
-.colProduct { width: 40%; }
-.colTreatment { width: 30%; }
-.colSize { width: 10%; text-align: center; }
+.colProduct { width: 35%; }
+.colTreatment { width: 25%; }
 .colUnits { width: 20%; text-align: right; }
 
 .itemsTable tbody td {
@@ -230,3 +229,5 @@
     max-width: none;
   }
 }
+
+.colPkg { width: 20%; }

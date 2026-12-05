@@ -1,5 +1,8 @@
 # Customer Summary Report
 
+> Current size-free contracts and transactional save policy: [seed size removal design](../03_Data/seed_size_removal_design.md).
+
+
 ## Overview
 
 The **Customer Summary** is a simplified, customer-facing/internal report under the **Adjustments** page. It gives a quick view of the *physical product activity* for a selected customer and season — **Deliveries, Returns, and Replants only** — without any order or pricing detail.
@@ -61,27 +64,27 @@ net_physical_units = units_delivered + units_replanted − units_returned
 Deliveries and replants are units the customer physically received; returns reduce what the customer kept. (This is intentionally different from the Customer Report's *Net Units* — see [Difference from the Customer Report](#difference-from-the-customer-report).)
 
 ### Section 3 — Deliveries
-Columns: Delivery Date, Delivery ID, Product, Treatment, Seed Size, Package Type, Units Delivered, Notes.
+Columns: Delivery Date, Delivery ID, Product, Treatment, Package Type, Units Delivered, Notes.
 Sorted by delivery date asc, then product name asc.
 
 ### Section 4 — Returns
-Columns: Return Date, Return ID, Product, Treatment, Seed Size, Package Type, Units Returned, Notes.
+Columns: Return Date, Return ID, Product, Treatment, Package Type, Units Returned, Notes.
 Sorted by return date asc, then product name asc.
 
 ### Section 5 — Replants
-Columns: Replant Date, Replant ID, Product, Treatment, Seed Size, Package Type, Units Replanted, Notes.
+Columns: Replant Date, Replant ID, Product, Treatment, Package Type, Units Replanted, Notes.
 Sorted by replant date asc, then product name asc.
 
 ### Section 6 — Movement Summary by Product
-A compact table grouped by **Product + Treatment + Seed Size + Package Type**.
+A compact table grouped by **Product + Treatment + Package Type**.
 
-Columns: Product, Treatment, Seed Size, Package Type, Delivered, Returned, Replanted, Net Physical Units.
+Columns: Product, Treatment, Package Type, Delivered, Returned, Replanted, Net Physical Units.
 
 ```
 net_physical_units = delivered + replanted − returned
 ```
 
-Sorted by product name, treatment name, seed size, package type (all asc).
+Sorted by product name, treatment name, package type (all asc).
 
 ### Section 7 — Packaging Summary
 Appears **only when packaging activity exists**. Pallets and seedpaks are tracked separately and never mixed into the seed movement summary.
@@ -171,5 +174,5 @@ See [`/docs/03_Data/customer_adjustment_report_views.md`](../03_Data/customer_ad
 
 - All data is read-only — no edits can be made from this tab.
 - Scoped to the authenticated user via `user_id = auth.uid()` on every view.
-- Seed size and package type are preserved throughout and used in the Movement Summary grain.
+- Package type are preserved throughout and used in the Movement Summary grain.
 - This feature is additive: it does not change Year-End Adjustments logic or the Customer Report.

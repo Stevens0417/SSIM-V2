@@ -13,7 +13,7 @@ import {
   fetchPricingOptions,
   type PricingOption,
 } from "@/services/pricing.service";
-import { requiresSeedSize } from "@/lib/validation/seed-size";
+
 import {
   createBayerShipment,
   updateBayerShipment,
@@ -230,14 +230,12 @@ export default function BayerShipmentsPage() {
   const handleYearEndVerify = async (
     productId: string,
     treatmentId: string,
-    seedSize: string | null,
+
     packageType: string,
     verified: boolean
   ) => {
     const matchRow = (r: YearEndTotalRow) =>
-      r.product_id === productId &&
-      r.treatment_id === treatmentId &&
-      (r.seed_size ?? null) === (seedSize ?? null) &&
+      r.product_id === productId && r.treatment_id === treatmentId &&
       (r.package_type ?? "") === (packageType ?? "");
 
     // Optimistic patch
@@ -254,7 +252,6 @@ export default function BayerShipmentsPage() {
         yearEndSelectedSeason!,
         productId,
         treatmentId,
-        seedSize,
         packageType,
         verified
       );
@@ -304,7 +301,7 @@ export default function BayerShipmentsPage() {
 
   // Validation for button enable
   const validLines = items.filter(
-    (it) => it.productId && it.treatmentId && it.units !== 0
+    (it) => it.productId && it.treatmentId && Number.isInteger(it.units)
   );
   const canSave =
     shipmentNumber.trim().length > 0 && validLines.length > 0 && !isSaving;
@@ -330,13 +327,9 @@ export default function BayerShipmentsPage() {
       ok = false;
     }
 
-    // Normalize: non-corn rows must have seedSize cleared
+    // Retain the operational receipt grain.
     const nonEmptyRows = items
-      .filter((r) => !isRowEmpty(r))
-      .map((r) => {
-        const isCorn = cropByProduct.get(r.productId) === "corn";
-        return isCorn ? r : { ...r, seedSize: "" };
-      });
+      .filter((r) => !isRowEmpty(r));
 
     if (nonEmptyRows.length === 0) {
       fErrors.noRows = true;
@@ -344,11 +337,11 @@ export default function BayerShipmentsPage() {
     }
 
     // Track seen combos for duplicate detection
-    // corn: product + treatment + seedSize; non-corn: product + treatment
+    // Product + treatment + package within this shipment.
     const seenLines = new Set<string>();
 
     for (const row of nonEmptyRows) {
-      const rowErr: { product?: boolean; treatment?: boolean; units?: boolean; seedSize?: boolean } = {};
+      const rowErr: { product?: boolean; treatment?: boolean; units?: boolean;  } = {};
       if (!row.productId) {
         rowErr.product = true;
         ok = false;
@@ -357,20 +350,14 @@ export default function BayerShipmentsPage() {
         rowErr.treatment = true;
         ok = false;
       }
-      if (!row.units || !Number.isInteger(row.units)) {
+      if (!Number.isInteger(row.units)) {
         rowErr.units = true;
         ok = false;
       }
 
       if (row.productId && row.treatmentId) {
-        const isCorn = cropByProduct.get(row.productId) === "corn";
-        if (requiresSeedSize(cropByProduct.get(row.productId)) && !row.seedSize?.trim()) {
-          rowErr.seedSize = true;
-          ok = false;
-        }
-        const lineKey = isCorn
-          ? `${row.productId}::${row.treatmentId}::${row.seedSize}::${row.packageType}`
-          : `${row.productId}::${row.treatmentId}::${row.packageType}`;
+
+        const lineKey = `${row.productId}::${row.treatmentId}::${row.packageType}`;
         if (seenLines.has(lineKey)) {
           rowErr.product = true;
           rowErr.treatment = true;
@@ -409,12 +396,13 @@ export default function BayerShipmentsPage() {
         season_year: seasonYear!,
       };
       const itemData = rowsToSave.map((row) => {
-        const isCorn = cropByProduct.get(row.productId) === "corn";
         return {
+          id: row.id,
+          new_item: !row.persisted,
           product_id: row.productId,
           treatment_id: row.treatmentId,
           units_received: row.units,
-          seed_size: isCorn ? (row.seedSize || null) : null,
+
           package_type: row.packageType,
         };
       });
@@ -502,13 +490,14 @@ export default function BayerShipmentsPage() {
     setShipmentNumber(first.shipment_number);
     setItems(
       shipmentItems.map((r) => ({
-        id: crypto.randomUUID(),
+        id: r.shipment_item_id,
+        persisted: true,
         productId: r.product_id,
         treatmentId: r.treatment_id,
         product: r.product_name,
         treatment: r.treatment_name,
         units: r.units_received,
-        seedSize: r.seed_size ?? "",
+
         packageType: (r.package_type as "bag" | "tote") ?? "bag",
       }))
     );
@@ -567,7 +556,7 @@ export default function BayerShipmentsPage() {
         product: r.product_name,
         treatment: r.treatment_name,
         units: r.units_received,
-        seedSize: r.seed_size ?? null,
+
         packageType: r.package_type,
       })),
     };

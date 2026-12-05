@@ -1,3 +1,4 @@
+import { WRITE_CONTRACT } from "@/lib/transactions";
 import { tool, jsonSchema } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -12,7 +13,7 @@ interface ToolInput {
   stagedDeliveryId?: string;
   productName?: string;
   treatmentName?: string;
-  seedSize?: string;
+
   packageType?: string;
   seasonYear?: number;
 }
@@ -29,7 +30,7 @@ interface MatchedOption {
 interface SelectedItem {
   product_name: string;
   treatment_name: string | null;
-  seed_size: string | null;
+
   package_type: string | null;
   units_staged: number;
 }
@@ -51,6 +52,7 @@ type ConversionStatus =
   | "error";
 
 interface ToolOutput {
+  contract_version?: typeof WRITE_CONTRACT;
   status: ConversionStatus;
   pending_action_type: "convert_staged_delivery";
   staged_delivery_id: string | null;
@@ -71,7 +73,7 @@ interface RawViewRow {
   notes: string | null;
   product_name: string;
   treatment_name: string | null;
-  seed_size: string | null;
+
   package_type: string | null;
   units_staged: number;
   status?: string; // only present when querying v_staged_deliveries
@@ -102,7 +104,7 @@ function buildItemSummary(rows: RawViewRow[]): string {
   const parts = rows.slice(0, 3).map((r) => {
     const tokens: string[] = [`${r.units_staged}u`, r.product_name];
     if (r.treatment_name) tokens.push(r.treatment_name);
-    if (r.seed_size) tokens.push(r.seed_size);
+
     const pkg = toDisplayPackageType(r.package_type);
     if (pkg) tokens.push(pkg);
     return tokens.join(" ");
@@ -122,7 +124,7 @@ function buildSelectedSummary(rows: RawViewRow[]): SelectedSummary {
     items: rows.map((r) => ({
       product_name: r.product_name,
       treatment_name: r.treatment_name,
-      seed_size: r.seed_size,
+
       package_type: toDisplayPackageType(r.package_type),
       units_staged: r.units_staged,
     })),
@@ -134,11 +136,11 @@ function buildSelectedSummary(rows: RawViewRow[]): SelectedSummary {
 
 // v_staged_deliveries exposes status — used for direct-ID lookup
 const COLS_ALL_STATUSES =
-  "staged_delivery_id, staged_date, customer_name, farm_name, notes, status, product_name, treatment_name, seed_size, package_type, units_staged";
+  "staged_delivery_id, staged_date, customer_name, farm_name, notes, status, product_name, treatment_name, package_type, units_staged";
 
 // v_agent_staged_deliveries is pre-filtered to in_progress — used for customer search
 const COLS_IN_PROGRESS =
-  "staged_delivery_id, staged_date, customer_name, farm_name, notes, product_name, treatment_name, seed_size, package_type, units_staged";
+  "staged_delivery_id, staged_date, customer_name, farm_name, notes, product_name, treatment_name, package_type, units_staged";
 
 // ─── Tool factory ─────────────────────────────────────────────────────────────
 
@@ -180,10 +182,7 @@ export function makePrepareStagedDeliveryConversionTool(
           type: "string",
           description: "Filter by treatment name (partial, case-insensitive).",
         },
-        seedSize: {
-          type: "string",
-          description: "Filter by seed size (exact match, e.g. 'AR', 'AF2').",
-        },
+
         packageType: {
           type: "string",
           description: "Filter by package type: 'Bag' or 'Seedpak'.",
@@ -203,17 +202,18 @@ export function makePrepareStagedDeliveryConversionTool(
         status: string,
         errorMsg: string | null
       ): Promise<ToolOutput> => {
+        const versionedOut: ToolOutput = { ...out, contract_version: WRITE_CONTRACT };
         await serviceClient.from("agent_tool_calls").insert({
           thread_id: threadId,
           message_id: null,
           user_id: userId,
           tool_name: "prepare_staged_delivery_conversion",
           input_json: input,
-          output_json: out,
+          output_json: versionedOut,
           status,
           error_message: errorMsg,
         });
-        return out;
+        return versionedOut;
       };
 
       // ── Case 1: direct lookup by staged_delivery_id ───────────────────────
@@ -331,7 +331,7 @@ export function makePrepareStagedDeliveryConversionTool(
           q = q.ilike("product_name", `%${input.productName}%`);
         if (input.treatmentName)
           q = q.ilike("treatment_name", `%${input.treatmentName}%`);
-        if (input.seedSize) q = q.eq("seed_size", input.seedSize);
+
         if (input.packageType) {
           const dbPkg =
             input.packageType.toLowerCase() === "seedpak" ? "tote" : "bag";

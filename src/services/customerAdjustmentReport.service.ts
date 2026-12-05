@@ -1,6 +1,7 @@
 import { getSupabaseBrowserClient } from "@/lib/supabase/browserClient";
 
 export interface ReportOrderRow {
+  order_item_id: string;
   user_id: string;
   season_year: number;
   customer_id: string;
@@ -12,7 +13,7 @@ export interface ReportOrderRow {
   product_name: string;
   treatment_id: string;
   treatment_name: string;
-  seed_size: string | null;
+
   package_type: string;
   retail_price_per_unit: number;
   sale_price_per_unit: number;
@@ -37,7 +38,7 @@ export interface ReportDeliveryRow {
   product_name: string;
   treatment_id: string;
   treatment_name: string;
-  seed_size: string | null;
+
   package_type: string;
   units_delivered: number;
   notes: string | null;
@@ -55,7 +56,7 @@ export interface ReportReplantRow {
   product_name: string;
   treatment_id: string;
   treatment_name: string;
-  seed_size: string | null;
+
   package_type: string;
   units_replanted: number;
   notes: string | null;
@@ -73,7 +74,7 @@ export interface ReportReturnRow {
   product_name: string;
   treatment_id: string;
   treatment_name: string;
-  seed_size: string | null;
+
   package_type: string;
   units_returned: number;
   notes: string | null;
@@ -89,7 +90,7 @@ export interface ReportSummaryRow {
   product_name: string;
   treatment_id: string;
   treatment_name: string;
-  seed_size: string | null;
+
   package_type: string;
   early_pay_bucket: string;
   units_ordered: number;
@@ -240,8 +241,6 @@ export async function fetchCustomerAdjustmentReport(
     if (p !== 0) return p;
     const t = a.treatment_name.localeCompare(b.treatment_name);
     if (t !== 0) return t;
-    const s = (a.seed_size ?? "").localeCompare(b.seed_size ?? "");
-    if (s !== 0) return s;
     const pk = a.package_type.localeCompare(b.package_type);
     if (pk !== 0) return pk;
     return a.early_pay_bucket.localeCompare(b.early_pay_bucket);

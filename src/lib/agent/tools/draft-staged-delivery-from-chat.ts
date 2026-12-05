@@ -1,3 +1,4 @@
+import { WRITE_CONTRACT } from "@/lib/transactions";
 import { tool, jsonSchema } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -28,7 +29,7 @@ interface DraftItemInput {
   productName: string;
   treatmentName: string;
   units: number;
-  seedSize?: string;
+
   packageType?: string;
 }
 
@@ -85,13 +86,6 @@ interface TreatmentDraft {
   options: string[];
 }
 
-interface SeedSizeDraft {
-  input: string | null;
-  resolved_seed_size: string | null;
-  status: "resolved" | "missing" | "not_required" | "ambiguous";
-  options: string[];
-}
-
 interface PackageTypeDraft {
   input: string | null;
   resolved_package_type: string | null;
@@ -109,13 +103,14 @@ interface ResolvedItem {
   line_index: number;
   product: ProductDraft;
   treatment: TreatmentDraft;
-  seed_size: SeedSizeDraft;
+
   package_type: PackageTypeDraft;
   units_staged: UnitsStagedDraft;
   warnings: string[];
 }
 
 interface ToolOutput {
+  contract_version: typeof WRITE_CONTRACT;
   draft_type: "staged_delivery";
   customer: CustomerDraft;
   staged_date: StagedDateDraft;
@@ -331,62 +326,6 @@ async function resolveItem(
     };
   }
 
-  // ── Seed size ─────────────────────────────────────────────────────────────
-  let seedSizeDraft: SeedSizeDraft;
-  const isCorn = resolvedCrop?.toLowerCase() === "corn";
-
-  if (!isCorn) {
-    seedSizeDraft = {
-      input: item.seedSize ?? null,
-      resolved_seed_size: null,
-      status: "not_required",
-      options: [],
-    };
-  } else if (resolvedProductId === null || resolvedTreatmentId === null) {
-    seedSizeDraft = {
-      input: item.seedSize ?? null,
-      resolved_seed_size: item.seedSize ? item.seedSize.toUpperCase().trim() : null,
-      status: item.seedSize ? "resolved" : "missing",
-      options: [],
-    };
-  } else {
-    const { data: invSizes } = await userClient
-      .from("v_on_hand_inventory")
-      .select("seed_size")
-      .eq("product_id", resolvedProductId)
-      .eq("treatment_id", resolvedTreatmentId);
-
-    const seedSizeOptions = [
-      ...new Set(
-        ((invSizes ?? []) as Array<{ seed_size: string | null }>)
-          .map((r) => r.seed_size)
-          .filter((s): s is string => s !== null && s.trim() !== "")
-      ),
-    ].sort();
-
-    if (!item.seedSize) {
-      seedSizeDraft = {
-        input: null,
-        resolved_seed_size: null,
-        status: "missing",
-        options: seedSizeOptions,
-      };
-    } else {
-      const normalizedSize = item.seedSize.toUpperCase().trim();
-      seedSizeDraft = {
-        input: item.seedSize,
-        resolved_seed_size: normalizedSize,
-        status: "resolved",
-        options: seedSizeOptions,
-      };
-      if (seedSizeOptions.length > 0 && !seedSizeOptions.includes(normalizedSize)) {
-        warnings.push(
-          `Seed size "${normalizedSize}" for ${productDraft.resolved_product_name ?? item.productName} / ${resolvedTreatmentName ?? item.treatmentName} was not found in current inventory. Known sizes: ${seedSizeOptions.join(", ")}.`
-        );
-      }
-    }
-  }
-
   // ── Package type ──────────────────────────────────────────────────────────
   let packageTypeDraft: PackageTypeDraft;
 
@@ -428,7 +367,6 @@ async function resolveItem(
     packageTypeDraft.resolved_package_type !== null
   ) {
     const dbPkg = toDbPackageType(packageTypeDraft.resolved_package_type);
-    const resolvedSeedSize = seedSizeDraft.resolved_seed_size ?? null;
 
     let invAvailQuery = userClient
       .from("v_on_hand_inventory")
@@ -436,12 +374,6 @@ async function resolveItem(
       .eq("product_id", resolvedProductId)
       .eq("treatment_id", resolvedTreatmentId)
       .eq("package_type", dbPkg);
-
-    if (resolvedSeedSize !== null) {
-      invAvailQuery = invAvailQuery.eq("seed_size", resolvedSeedSize);
-    } else {
-      invAvailQuery = invAvailQuery.is("seed_size", null);
-    }
 
     const { data: avail } = await invAvailQuery;
     const availableUnits = (
@@ -452,9 +384,8 @@ async function resolveItem(
       const over = unitsDraft.resolved_units - availableUnits;
       const productLabel = productDraft.resolved_product_name ?? item.productName;
       const treatLabel = resolvedTreatmentName ?? item.treatmentName;
-      const sizeLabel = resolvedSeedSize ? ` / ${resolvedSeedSize}` : "";
       warnings.push(
-        `Only ${availableUnits} available units for ${productLabel} / ${treatLabel}${sizeLabel} / ${packageTypeDraft.resolved_package_type} — this staged delivery would exceed available inventory by ${over} units.`
+        `Only ${availableUnits} available units for ${productLabel} / ${treatLabel} / ${packageTypeDraft.resolved_package_type} — this staged delivery would exceed available inventory by ${over} units.`
       );
     }
   }
@@ -463,7 +394,7 @@ async function resolveItem(
     line_index: lineIndex,
     product: productDraft,
     treatment: treatmentDraft,
-    seed_size: seedSizeDraft,
+
     package_type: packageTypeDraft,
     units_staged: unitsDraft,
     warnings,
@@ -511,7 +442,7 @@ export function makeDraftStagedDeliveryFromChatTool(
   return tool<ToolInput, ToolOutput>({
     description:
       "Extracts a staged delivery from the user's natural language, resolves all fields " +
-      "(customer, product, treatment, seed size, package type, units) against live database records, " +
+      "(customer, product, treatment, package type, units) against live database records, " +
       "and returns a structured draft with validation status and options for any missing fields. " +
       "A staged delivery is product set aside for a customer that has NOT yet been officially delivered. " +
       "Supports multiple line items in a single call. " +
@@ -558,11 +489,7 @@ export function makeDraftStagedDeliveryFromChatTool(
                 type: "number",
                 description: "Number of units to stage. Must be a positive whole number.",
               },
-              seedSize: {
-                type: "string",
-                description:
-                  'Seed size only if stated by the user. Examples: "AR", "AF2", "P26". Omit if not mentioned.',
-              },
+
               packageType: {
                 type: "string",
                 description:
@@ -623,6 +550,7 @@ export function makeDraftStagedDeliveryFromChatTool(
       } catch (err) {
         const msg = err instanceof Error ? err.message : "Customer lookup failed";
         const errorOutput: ToolOutput = {
+        contract_version: WRITE_CONTRACT,
           draft_type: "staged_delivery",
           customer: {
             input: input.customerName,
@@ -698,13 +626,7 @@ export function makeDraftStagedDeliveryFromChatTool(
               : `treatment for ${lbl} (available: ${ri.treatment.options.join(", ")})`
           );
         }
-        if (ri.seed_size.status === "missing") {
-          const opts =
-            ri.seed_size.options.length > 0
-              ? ` — options: ${ri.seed_size.options.join(", ")}`
-              : "";
-          missingFields.push(`seed size for ${lbl}${opts}`);
-        }
+
         if (ri.units_staged.status !== "resolved") {
           missingFields.push(
             ri.units_staged.status === "invalid"
@@ -719,6 +641,7 @@ export function makeDraftStagedDeliveryFromChatTool(
       const ready_for_confirmation = missingFields.length === 0;
 
       const output: ToolOutput = {
+        contract_version: WRITE_CONTRACT,
         draft_type: "staged_delivery",
         customer: customerDraft,
         staged_date: stagedDateDraft,

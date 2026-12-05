@@ -27,7 +27,7 @@ interface Props {
       product_id: string;
       treatment_id: string;
       units_replanted: number;
-      seed_size: string | null;
+
       package_type: string;
       notes: string | null;
     }
@@ -51,7 +51,7 @@ export default function ThisSeasonReplantsTable({
     product_id: string;
     treatment_id: string;
     units_replanted: number;
-    seed_size: string;
+
     package_type: string;
     notes: string;
   } | null>(null);
@@ -118,7 +118,7 @@ export default function ThisSeasonReplantsTable({
       product_id: row.product_id,
       treatment_id: row.treatment_id,
       units_replanted: row.units_replanted,
-      seed_size: row.seed_size ?? "",
+
       package_type: row.package_type ?? "bag",
       notes: row.notes ?? "",
     });
@@ -161,7 +161,7 @@ export default function ThisSeasonReplantsTable({
       product_id: editForm.product_id,
       treatment_id: editForm.treatment_id,
       units_replanted: editForm.units_replanted,
-      seed_size: cropByProduct.get(editForm.product_id) === "corn" ? (editForm.seed_size || null) : null,
+
       package_type: editForm.package_type,
       notes: editForm.notes.trim() || null,
     });
@@ -177,7 +177,7 @@ export default function ThisSeasonReplantsTable({
       ...editForm,
       product_id: productId,
       treatment_id: treatmentId,
-      seed_size: crop === "corn" ? editForm.seed_size : "",
+
     });
   };
 
@@ -250,7 +250,7 @@ export default function ThisSeasonReplantsTable({
                 <th>Customer</th>
                 <th>Product</th>
                 <th>Treatment</th>
-                <th className={styles.center}>Size</th>
+
                 <th className={styles.center}>Pkg</th>
                 <th className={styles.right}>Units</th>
                 <th>Notes</th>
@@ -267,7 +267,7 @@ export default function ThisSeasonReplantsTable({
                   <td>{r.customer_name}</td>
                   <td>{r.product_name}</td>
                   <td>{r.treatment_name}</td>
-                  <td className={styles.center}>{r.seed_size || "—"}</td>
+
                   <td className={styles.center}>{fmtPackageType(r.package_type)}</td>
                   <td className={styles.mono}>{r.units_replanted}</td>
                   <td className={styles.notes}>
@@ -396,24 +396,6 @@ export default function ThisSeasonReplantsTable({
                   min={1}
                 />
               </div>
-
-              {cropByProduct.get(editForm.product_id) === "corn" && (
-                <div className={styles.formField}>
-                  <label className={styles.formLabel}>Seed Size</label>
-                  <select
-                    className={styles.formInput}
-                    value={editForm.seed_size}
-                    onChange={(e) => setEditForm({ ...editForm, seed_size: e.target.value })}
-                  >
-                    <option value="">—</option>
-                    <option value="AR">AR</option>
-                    <option value="AR2">AR2</option>
-                    <option value="AF">AF</option>
-                    <option value="AF2">AF2</option>
-                    <option value="P26">P26</option>
-                  </select>
-                </div>
-              )}
 
               <div className={styles.formField}>
                 <label className={styles.formLabel}>Package Type</label>

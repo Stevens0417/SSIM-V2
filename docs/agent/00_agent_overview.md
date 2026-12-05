@@ -1,5 +1,8 @@
 # Agent — Overview
 
+> Current size-free contracts and transactional save policy: [seed size removal design](../03_Data/seed_size_removal_design.md).
+
+
 High-level architecture of the SSIM AI assistant: models, tools, security model, and data flow.
 
 ---
@@ -30,7 +33,7 @@ Model identifiers are sourced from environment variables (`AGENT_MAIN_MODEL`, `A
 ## Tool categories
 
 ### Prebuilt data tools (always try these first)
-1. `get_on_hand_inventory` — current stock levels per product/treatment/seed_size/package_type
+1. `get_on_hand_inventory` — current stock levels per product/treatment/package_type
 2. `get_customer_current_season_orders` — order lines with pricing and profit per customer
 3. `get_customer_order_fulfillment_status` — units ordered vs delivered vs remaining per customer
 4. `get_staged_deliveries` — in-progress staged deliveries

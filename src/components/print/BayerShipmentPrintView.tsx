@@ -4,7 +4,7 @@ export interface BayerShipmentPrintItem {
   product: string;
   treatment: string;
   units: number;
-  seedSize: string | null;
+
   packageType: string;
 }
 
@@ -73,7 +73,8 @@ export default function BayerShipmentPrintView({
             <tr>
               <th className={styles.colProduct}>Product</th>
               <th className={styles.colTreatment}>Treatment</th>
-              <th className={styles.colSize}>Size</th>
+              <th className={styles.colPkg}>Package</th>
+
               <th className={styles.colUnits}>Units Received</th>
             </tr>
           </thead>
@@ -82,7 +83,8 @@ export default function BayerShipmentPrintView({
               <tr key={i}>
                 <td>{it.product}</td>
                 <td>{it.treatment}</td>
-                <td className={styles.centerCell}>{it.seedSize || "—"}</td>
+                <td>{it.packageType === "tote" ? "Seedpak" : "Bag"}</td>
+
                 <td className={styles.numCell}>{it.units}</td>
               </tr>
             ))}

@@ -13,7 +13,7 @@ export interface DeliveryItem {
   product: string;
   treatment: string;
   units: number;
-  seedSize: string;
+
   packageType: "bag" | "tote";
 }
 
@@ -22,7 +22,7 @@ export interface RowErrors {
     product?: boolean;
     treatment?: boolean;
     units?: boolean;
-    seedSize?: boolean;
+
   };
 }
 
@@ -34,7 +34,7 @@ export function createEmptyDeliveryItem(): DeliveryItem {
     product: "",
     treatment: "",
     units: 0,
-    seedSize: "",
+
     packageType: "bag",
   };
 }
@@ -151,7 +151,7 @@ export default function DeliveryItemsTable({
       product: productName,
       treatmentId,
       treatment: treatmentName,
-      seedSize: crop === "corn" ? items[index].seedSize : "",
+
     });
   };
 
@@ -196,7 +196,7 @@ export default function DeliveryItemsTable({
               <th>Product</th>
               <th className={styles.colTreatment}>Treatment</th>
               <th className={styles.colNum}>Units Delivered</th>
-              <th className={styles.colTreatment}>Size</th>
+
               <th className={styles.colTreatment}>Pkg</th>
               <th className={styles.colAction}></th>
             </tr>
@@ -248,25 +248,7 @@ export default function DeliveryItemsTable({
                       }
                     />
                   </td>
-                  <td>
-                    {cropByProduct.get(item.productId) === "corn" ? (
-                      <select
-                        className={`${styles.sizeSelect} ${errors.seedSize ? styles.inputError : ""}`}
-                        value={item.seedSize}
-                        disabled={disabled}
-                        onChange={(e) => updateItem(i, { seedSize: e.target.value })}
-                      >
-                        <option value="">—</option>
-                        <option value="AR">AR</option>
-                        <option value="AR2">AR2</option>
-                        <option value="AF">AF</option>
-                        <option value="AF2">AF2</option>
-                        <option value="P26">P26</option>
-                      </select>
-                    ) : (
-                      <select className={styles.sizeSelect} disabled value=""><option value="">—</option></select>
-                    )}
-                  </td>
+
                   <td>
                     {isPackaging ? (
                       <select className={styles.sizeSelect} disabled value=""><option value="">—</option></select>
@@ -372,27 +354,7 @@ export default function DeliveryItemsTable({
                   <span className={styles.errorText}>Enter units &gt; 0</span>
                 )}
               </div>
-              {cropByProduct.get(item.productId) === "corn" && (
-                <div className={styles.cardField}>
-                  <label className={styles.cardLabel}>Seed Size</label>
-                  <select
-                    className={`${styles.cardNumInput} ${errors.seedSize ? styles.inputError : ""}`}
-                    value={item.seedSize}
-                    disabled={disabled}
-                    onChange={(e) => updateItem(i, { seedSize: e.target.value })}
-                  >
-                    <option value="">—</option>
-                    <option value="AR">AR</option>
-                    <option value="AR2">AR2</option>
-                    <option value="AF">AF</option>
-                    <option value="AF2">AF2</option>
-                    <option value="P26">P26</option>
-                  </select>
-                  {errors.seedSize && (
-                    <span className={styles.errorText}>Seed size required for corn</span>
-                  )}
-                </div>
-              )}
+
               {!isPackaging && (
                 <div className={styles.cardField}>
                   <label className={styles.cardLabel}>Package Type</label>

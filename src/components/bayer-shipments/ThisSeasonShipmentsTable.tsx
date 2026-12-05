@@ -144,7 +144,7 @@ export default function ThisSeasonShipmentsTable({
                 <th>Shipment #</th>
                 <th>Product</th>
                 <th>Treatment</th>
-                <th className={styles.center}>Size</th>
+
                 <th className={styles.center}>Pkg</th>
                 <th className={styles.right}>Units Received</th>
                 <th className={styles.center}>Actions</th>
@@ -174,7 +174,7 @@ export default function ThisSeasonShipmentsTable({
                     <td>{r.shipment_number}</td>
                     <td>{r.product_name}</td>
                     <td>{r.treatment_name}</td>
-                    <td className={styles.center}>{r.seed_size || "—"}</td>
+
                     <td className={styles.center}>{fmtPackageType(r.package_type)}</td>
                     <td className={styles.mono}>{r.units_received}</td>
                     <td className={styles.center}>

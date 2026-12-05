@@ -27,7 +27,7 @@ function delivery(o: Partial<ReportDeliveryRow>): ReportDeliveryRow {
     product_name: "Corn A",
     treatment_id: "t1",
     treatment_name: "Untreated",
-    seed_size: "AR",
+
     package_type: "bag",
     units_delivered: 0,
     notes: null,
@@ -44,7 +44,7 @@ function ret(o: Partial<ReportReturnRow>): ReportReturnRow {
     product_name: "Corn A",
     treatment_id: "t1",
     treatment_name: "Untreated",
-    seed_size: "AR",
+
     package_type: "bag",
     units_returned: 0,
     notes: null,
@@ -61,7 +61,7 @@ function replant(o: Partial<ReportReplantRow>): ReportReplantRow {
     product_name: "Corn A",
     treatment_id: "t1",
     treatment_name: "Untreated",
-    seed_size: "AR",
+
     package_type: "bag",
     units_replanted: 0,
     notes: null,
@@ -107,14 +107,14 @@ describe("computeSummaryTotals", () => {
 });
 
 describe("buildMovementSummary", () => {
-  it("Test 4: groups by product + treatment + seed_size + package_type", () => {
+  it("Test 4: groups by product + treatment + package_type", () => {
     const rows = buildMovementSummary(
       [
         delivery({ delivery_id: "d1", units_delivered: 40 }),
         // same group — should merge
         delivery({ delivery_id: "d2", units_delivered: 60 }),
-        // different seed_size — separate group
-        delivery({ delivery_id: "d3", seed_size: "AF", units_delivered: 25 }),
+        // Another receipt of the same operational key merges.
+        delivery({ delivery_id: "d3",  units_delivered: 25 }),
         // different package_type — separate group
         delivery({ delivery_id: "d4", package_type: "tote", units_delivered: 5 }),
       ],
@@ -122,19 +122,15 @@ describe("buildMovementSummary", () => {
       [replant({ units_replanted: 3 })]
     );
 
-    // 3 distinct groups: (AR,bag), (AF,bag), (AR,tote)
-    expect(rows).toHaveLength(3);
+    // Two distinct package groups.
+    expect(rows).toHaveLength(2);
 
-    const arBag = rows.find((r) => r.seed_size === "AR" && r.package_type === "bag");
+    const arBag = rows.find((r) => r.package_type === "bag");
     expect(arBag).toBeDefined();
-    expect(arBag!.units_delivered).toBe(100); // 40 + 60
+    expect(arBag!.units_delivered).toBe(125); // 40 + 60 + 25
     expect(arBag!.units_returned).toBe(10);
     expect(arBag!.units_replanted).toBe(3);
-    expect(arBag!.net_physical_units).toBe(93); // 100 + 3 - 10
-
-    const afBag = rows.find((r) => r.seed_size === "AF");
-    expect(afBag!.units_delivered).toBe(25);
-    expect(afBag!.net_physical_units).toBe(25);
+    expect(arBag!.net_physical_units).toBe(118); // 125 + 3 - 10
 
     const arTote = rows.find((r) => r.package_type === "tote");
     expect(arTote!.units_delivered).toBe(5);
@@ -154,20 +150,19 @@ describe("buildMovementSummary", () => {
     expect(cornC!.net_physical_units).toBe(4); // 0 + 4 - 0
   });
 
-  it("sorts by product_name, treatment_name, seed_size, package_type", () => {
+  it("sorts by product_name, treatment_name, package_type", () => {
     const rows = buildMovementSummary(
       [
-        delivery({ delivery_id: "d1", product_name: "Soybean Z", seed_size: null, units_delivered: 1 }),
-        delivery({ delivery_id: "d2", product_name: "Corn A", seed_size: "AR", units_delivered: 1 }),
-        delivery({ delivery_id: "d3", product_name: "Corn A", seed_size: "AF", units_delivered: 1 }),
+        delivery({ delivery_id: "d1", product_id: "p2", product_name: "Soybean Z",  units_delivered: 1 }),
+        delivery({ delivery_id: "d2", product_name: "Corn A",  units_delivered: 1 }),
+        delivery({ delivery_id: "d3", product_name: "Corn A",  units_delivered: 1 }),
       ],
       [],
       []
     );
-    expect(rows.map((r) => `${r.product_name}/${r.seed_size}`)).toEqual([
-      "Corn A/AF",
-      "Corn A/AR",
-      "Soybean Z/null",
+    expect(rows.map((r) => r.product_name)).toEqual([
+      "Corn A",
+      "Soybean Z",
     ]);
   });
 

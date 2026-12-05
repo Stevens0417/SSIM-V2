@@ -7,7 +7,7 @@ import type { PricingOption } from "@/services/pricing.service";
 import type { CustomerOption } from "@/services/customer.service";
 import SearchableSelect from "@/components/orders/SearchableSelect";
 import { fmtPackageType } from "@/lib/fmt";
-import { requiresSeedSize } from "@/lib/validation/seed-size";
+
 import styles from "./ThisSeasonDeliveriesTable.module.css";
 
 interface EditableItem {
@@ -17,7 +17,7 @@ interface EditableItem {
   treatmentId: string;
   treatmentName: string;
   units: number;
-  seedSize: string;
+
   packageType: "bag" | "tote";
 }
 
@@ -133,7 +133,7 @@ export default function ThisSeasonDeliveriesTable({
         treatmentId: it.treatment_id,
         treatmentName: it.treatment_name,
         units: it.units_delivered,
-        seedSize: it.seed_size ?? "",
+
         packageType: (it.package_type ?? "bag") as "bag" | "tote",
       }));
       setEditItems(items);
@@ -172,7 +172,7 @@ export default function ThisSeasonDeliveriesTable({
               productName,
               treatmentId,
               treatmentName,
-              seedSize: crop === "corn" ? it.seedSize : "",
+
             }
           : it
       )
@@ -209,7 +209,7 @@ export default function ThisSeasonDeliveriesTable({
         treatmentId: "",
         treatmentName: "",
         units: 0,
-        seedSize: "",
+
         packageType: "bag",
       },
     ]);
@@ -245,13 +245,7 @@ export default function ThisSeasonDeliveriesTable({
         setEditError(`Item ${i + 1}: units must be greater than 0`);
         return;
       }
-      if (
-        requiresSeedSize(cropByProduct.get(item.productId)) &&
-        !item.seedSize?.trim()
-      ) {
-        setEditError(`Item ${i + 1}: seed size required for corn`);
-        return;
-      }
+
     }
 
     const sharedNotes = editHeader.notes.trim() || null;
@@ -271,10 +265,7 @@ export default function ThisSeasonDeliveriesTable({
           product_id: it.productId,
           treatment_id: it.treatmentId,
           units_delivered: it.units,
-          seed_size:
-            cropByProduct.get(it.productId) === "corn"
-              ? it.seedSize.trim() || null
-              : null,
+
           package_type: it.packageType,
           notes: sharedNotes,
         },
@@ -289,10 +280,7 @@ export default function ThisSeasonDeliveriesTable({
         product_id: it.productId,
         treatment_id: it.treatmentId,
         units_delivered: it.units,
-        seed_size:
-          cropByProduct.get(it.productId) === "corn"
-            ? it.seedSize.trim() || null
-            : null,
+
         package_type: it.packageType,
         notes: sharedNotes,
         order_id: null,
@@ -340,7 +328,7 @@ export default function ThisSeasonDeliveriesTable({
                 <th>Customer</th>
                 <th>Product</th>
                 <th>Treatment</th>
-                <th className={styles.center}>Size</th>
+
                 <th className={styles.center}>Pkg</th>
                 <th className={styles.right}>Units</th>
                 <th>Notes</th>
@@ -355,7 +343,7 @@ export default function ThisSeasonDeliveriesTable({
                   <td>{r.customer_name}</td>
                   <td>{r.product_name}</td>
                   <td>{r.treatment_name}</td>
-                  <td className={styles.center}>{r.seed_size || "—"}</td>
+
                   <td className={styles.center}>{fmtPackageType(r.package_type)}</td>
                   <td className={styles.mono}>{r.units_delivered}</td>
                   <td className={styles.notes}>
@@ -524,25 +512,7 @@ export default function ThisSeasonDeliveriesTable({
                               }
                             />
                           </div>
-                          {isCorn && (
-                            <div className={styles.editItemFieldCompact}>
-                              <label>Size</label>
-                              <select
-                                className={styles.editItemSelect}
-                                value={item.seedSize}
-                                onChange={(e) =>
-                                  updateEditItem(i, { seedSize: e.target.value })
-                                }
-                              >
-                                <option value="">—</option>
-                                <option value="AR">AR</option>
-                                <option value="AR2">AR2</option>
-                                <option value="AF">AF</option>
-                                <option value="AF2">AF2</option>
-                                <option value="P26">P26</option>
-                              </select>
-                            </div>
-                          )}
+
                           <div className={styles.editItemFieldCompact}>
                             <label>Pkg</label>
                             <select

@@ -10,17 +10,22 @@ import styles from "./OrderItemsTable.module.css";
 /* ------------------------------------------------------------------ */
 
 export interface RowErrors {
-  [rowId: string]: { seedSize?: boolean };
+  [rowId: string]: {  };
 }
 
 export interface OrderItem {
+  persisted?: boolean;
+  storedFinancials?: {
+    input: { units: number; productId: string; treatmentId: string; packageType: string; retail: number; breakEven: number; tote: number; brandPct: number; earlyPct: number };
+    computed: Pick<OrderItem, "lineSubtotalBeforeDiscounts" | "brandGrowerDiscountAmount" | "toteBulkDiscountAmount" | "lineTotalAfterDiscountsBeforeEarlyPay" | "earlyPayDiscountAmount" | "lineTotalAfterAllDiscounts" | "profitPerUnit" | "totalProfit">;
+  };
   id: string;
   productId: string;
   treatmentId: string;
   product: string;
   treatment: string;
   packageType: "bag" | "tote";
-  seedSize: string;
+
   units: number;
   toteBulkDiscountPerUnit: number;
   retailPricePerUnit: number;
@@ -45,7 +50,7 @@ export function createEmptyItem(): OrderItem {
     product: "",
     treatment: "",
     packageType: "bag",
-    seedSize: "",
+
     units: 0,
     toteBulkDiscountPerUnit: 0,
     retailPricePerUnit: 0,
@@ -81,6 +86,10 @@ export function recalcLine(
   brandGrowerPct: number,
   earlyPayPct: number
 ): OrderItem {
+  const saved = item.storedFinancials;
+  if (saved && saved.input.units === item.units && saved.input.productId === item.productId && saved.input.treatmentId === item.treatmentId && saved.input.packageType === item.packageType && saved.input.retail === item.retailPricePerUnit && saved.input.breakEven === item.breakEvenPricePerUnit && saved.input.tote === item.toteBulkDiscountPerUnit && saved.input.brandPct === brandGrowerPct && saved.input.earlyPct === earlyPayPct) {
+    return { ...item, ...saved.computed, netPricePerUnit: item.units ? round2(saved.computed.lineTotalAfterAllDiscounts / item.units) : 0 };
+  }
   const bgPct = safePct(brandGrowerPct);
   const epPct = safePct(earlyPayPct);
   const lineSubtotalBeforeDiscounts = round2(
@@ -235,7 +244,7 @@ export default function OrderItemsTable({
       treatment: "",
       retailPricePerUnit: 0,
       breakEvenPricePerUnit: 0,
-      seedSize: crop === "corn" ? items[idx].seedSize : "",
+
     });
   };
 
@@ -287,7 +296,7 @@ export default function OrderItemsTable({
               <th className={styles.colProduct}>Product</th>
               <th className={styles.colTreatment}>Treatment</th>
               <th className={styles.colPkg}>Pkg</th>
-              <th className={styles.colSize}>Size</th>
+
               <th className={styles.colNum}>Units</th>
               <th className={styles.colMoney}>Retail $/U</th>
               <th className={styles.colMoney}>Net $/U</th>
@@ -339,32 +348,7 @@ export default function OrderItemsTable({
                       <option value="tote">Seedpak</option>
                     </select>
                   </td>
-                  <td>
-                    {isCorn ? (
-                      <select
-                        className={`${styles.sizeSelect} ${errors.seedSize ? styles.inputError : ""}`}
-                        value={item.seedSize}
-                        onChange={(e) =>
-                          update(i, { seedSize: e.target.value })
-                        }
-                      >
-                        <option value="">—</option>
-                        <option value="AR">AR</option>
-                        <option value="AR2">AR2</option>
-                        <option value="AF">AF</option>
-                        <option value="AF2">AF2</option>
-                        <option value="P26">P26</option>
-                      </select>
-                    ) : (
-                      <select
-                        className={styles.sizeSelect}
-                        disabled
-                        value=""
-                      >
-                        <option value="">—</option>
-                      </select>
-                    )}
-                  </td>
+
                   <td>
                     <input
                       className={styles.numInput}

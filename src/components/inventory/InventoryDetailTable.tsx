@@ -103,7 +103,7 @@ export default function InventoryDetailTable({ rows, loading, error, onFilteredC
               <tr>
                 <th>Product</th>
                 <th>Treatment</th>
-                <th className={styles.center}>Size</th>
+
                 <th className={styles.center}>Pkg</th>
                 <th className={styles.right}>Received</th>
                 <th className={styles.right}>Delivered</th>
@@ -116,10 +116,10 @@ export default function InventoryDetailTable({ rows, loading, error, onFilteredC
             </thead>
             <tbody>
               {filtered.map((r) => (
-                <tr key={`${r.product_id}-${r.treatment_id}-${r.seed_size ?? ""}-${r.package_type ?? ""}`}>
+                <tr key={`${r.product_id}-${r.treatment_id}-${r.package_type ?? ""}`}>
                   <td>{r.product_name}</td>
                   <td>{r.treatment_name}</td>
-                  <td className={styles.center}>{r.seed_size || "\u2014"}</td>
+
                   <td className={styles.center}>{fmtPackageType(r.package_type)}</td>
                   <td className={styles.mono}>{r.units_received}</td>
                   <td className={styles.mono}>{r.units_delivered}</td>

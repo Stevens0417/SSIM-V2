@@ -48,7 +48,7 @@ interface ToolInput {
   productName?: string;
   treatmentName?: string;
   packageType?: string;
-  seedSize?: string;
+
   openOnly?: boolean;
 }
 
@@ -58,7 +58,7 @@ interface FulfillmentRow {
   season_year: number;
   product_name: string;
   treatment_name: string | null;
-  seed_size: string | null;
+
   package_type: string | null;
   units_ordered: number;
   units_delivered: number;
@@ -98,7 +98,7 @@ async function queryFulfillment(
   let query = userClient
     .from("v_delivery_customer_order_status")
     .select(
-      "customer_id, customer_name, farm_name, season_year, product_name, treatment_name, seed_size, package_type, ordered_units, delivered_units, returned_units, replanted_units, net_units"
+      "customer_id, customer_name, farm_name, season_year, product_id, product_name, treatment_id, treatment_name, package_type, ordered_units, delivered_units, returned_units, replanted_units, net_units"
     )
     .eq("season_year", seasonYear);
 
@@ -122,9 +122,6 @@ async function queryFulfillment(
   if (input.packageType) {
     query = query.eq("package_type", toDbPackageType(input.packageType));
   }
-  if (input.seedSize) {
-    query = query.eq("seed_size", input.seedSize);
-  }
 
   const { data, error } = await query;
   if (error) throw new Error(error.message);
@@ -136,7 +133,7 @@ interface AggregateResult {
   matchedCustomers: MatchedCustomer[];
 }
 
-function aggregateRows(
+export function aggregateRows(
   rawRows: Record<string, unknown>[],
   openOnly: boolean
 ): AggregateResult {
@@ -148,7 +145,7 @@ function aggregateRows(
       season_year: number;
       product_name: string;
       treatment_name: string | null;
-      seed_size: string | null;
+
       package_type: string | null;
       units_ordered: number;
       units_delivered: number;
@@ -172,11 +169,10 @@ function aggregateRows(
     }
 
     const key = [
-      r.customer_name,
+      r.customer_id,
       r.season_year,
-      r.product_name,
-      r.treatment_name ?? "",
-      r.seed_size ?? "",
+      r.product_id,
+      r.treatment_id,
       r.package_type ?? "",
     ].join("|");
 
@@ -187,7 +183,7 @@ function aggregateRows(
         season_year: r.season_year as number,
         product_name: r.product_name as string,
         treatment_name: (r.treatment_name as string | null) ?? null,
-        seed_size: (r.seed_size as string | null) ?? null,
+
         package_type: (r.package_type as string | null) ?? null,
         units_ordered: 0,
         units_delivered: 0,
@@ -220,7 +216,7 @@ function aggregateRows(
       season_year: g.season_year,
       product_name: g.product_name,
       treatment_name: g.treatment_name,
-      seed_size: g.seed_size,
+
       package_type: toDisplayPackageType(g.package_type),
       units_ordered: g.units_ordered,
       units_delivered: g.units_delivered,
@@ -289,11 +285,7 @@ export function makeGetCustomerOrderFulfillmentStatusTool(
           description:
             "Filter by package type: 'Bag' or 'Seedpak'. Only set when the user asks about a specific package type.",
         },
-        seedSize: {
-          type: "string",
-          description:
-            "Filter by exact seed size. Only set when the user specifies a seed size.",
-        },
+
         openOnly: {
           type: "boolean",
           description:

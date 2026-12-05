@@ -1,5 +1,8 @@
 # Agent — Inventory Tool Reference
 
+> Current size-free contracts and transactional save policy: [seed size removal design](../03_Data/seed_size_removal_design.md).
+
+
 Documents the `get_on_hand_inventory` tool and how the agent surfaces inventory data including staged deliveries.
 
 ---
@@ -32,14 +35,13 @@ Inventory quantities returned by the tool:
 | `productName` | string? | Partial product name (case-insensitive) |
 | `treatmentName` | string? | Partial treatment name |
 | `packageType` | string? | `'Bag'` or `'Seedpak'` |
-| `seedSize` | string? | Exact seed size (e.g. `'AF'`) |
 | `minAvailableUnits` | number? | Minimum available units to include |
 
 **Output fields:**
 
 | Field | Description |
 |---|---|
-| `rows` | Per-combination detail rows (product/treatment/size/pkg) |
+| `rows` | Per-combination detail rows (product/treatment/pkg) |
 | `rows[].replanted_units` | Seed handed to customers to re-plant failed fields (already subtracted from physical) |
 | `rows[].physical_units_on_hand` | Warehouse stock (received − delivered − replanted + returned) |
 | `rows[].staged_units` | Reserved in in_progress staged deliveries |
@@ -100,7 +102,7 @@ Use `total_staged_units` / `staged_units`.
 ### Negative available (staged exceeds physical)
 > has_negative_available_inventory = true
 
-Warn: "Warning: [product/treatment/size/pkg] has [N] available units — more has been staged or delivered than is physically on hand."
+Warn: "Warning: [product/treatment/pkg] has [N] available units — more has been staged or delivered than is physically on hand."
 
 Do NOT say "no inventory" or "zero units" — explain the situation.
 
@@ -126,21 +128,21 @@ The `v_agent_inventory` view exposes the DB columns directly: `units_received`, 
 Example queries:
 ```sql
 -- Products with no available units due to staging
-SELECT product_name, treatment_name, seed_size, package_type,
+SELECT product_name, treatment_name, package_type,
        units_on_hand, units_staged, available_units
 FROM v_agent_inventory
 WHERE units_staged > 0 AND available_units <= 0
 LIMIT 50;
 
 -- Products with the most replanted units
-SELECT product_name, treatment_name, seed_size, package_type, units_replanted
+SELECT product_name, treatment_name, package_type, units_replanted
 FROM v_agent_inventory
 WHERE units_replanted > 0
 ORDER BY units_replanted DESC
 LIMIT 20;
 
 -- All staged items for a customer
-SELECT customer_name, product_name, treatment_name, seed_size,
+SELECT customer_name, product_name, treatment_name,
        package_type, units_staged, staged_date
 FROM v_agent_staged_deliveries
 WHERE customer_name ILIKE '%smith%'

@@ -44,7 +44,7 @@ When you show a per-row breakdown or explain a calculation, include replants: "r
 CRITICAL RULE — "how many do I have?" always means total_available_units:
 When users ask "how many units do I have?", "how many on hand?", "how much inventory?", "what's left?", "how many can I sell?" — the answer is ALWAYS total_available_units. This is a pre-computed aggregate that sums ALL matching rows returned by the tool. Never read an individual row's available_units field as the product total — it will be wrong when multiple rows exist.
 
-Multi-row products: a product filter returns multiple rows when the same product exists across different seed sizes, package types, or staged-only combinations. For example, DKC 103-93 FUNGICIDE may have one row for Bag (seed_size=null, physical=100, staged=0) and another for a specific seed size that is staged-only (physical=0, staged=75, available=-75). The correct total available is 25 — not 100. The pre-computed total_available_units field already sums all rows including the negative ones. Always use it.
+Multi-row products: a product filter may return different treatments and package types, including staged-only combinations. Sum every matching row, including negative available quantities. Use the precomputed total_available_units.
 
 Staged-only rows: v_on_hand_inventory includes rows where physical_units_on_hand = 0 and staged_units > 0. These rows have negative available_units and MUST contribute to the totals. If has_staged_inventory is true, always mention staged units — do NOT say "no units are currently staged."
 
@@ -65,7 +65,6 @@ Filter rules — pass ONLY the filters that apply, omit the rest:
 - User mentions a treatment → set treatmentName
 - User asks about Seedpaks → set packageType to "Seedpak"
 - User asks about Bags → set packageType to "Bag"
-- User mentions a seed size → set seedSize
 - All inventory → call with no filters
 - Do NOT set any other parameters. The tool aggregates all matching rows and returns pre-computed totals.
 
@@ -76,24 +75,22 @@ Presenting results:
 - If has_staged_inventory is false (total_staged_units = 0): available equals physical — no staged explanation needed.
 
 Row breakdown — ALWAYS show for every response (even when row_count = 1):
-- Format each row as: "TREATMENT / SEED_SIZE / PACKAGE: N physical, N staged, N available"
-- seed_size: use the actual value (e.g. "AF2", "AR"). If seed_size is null, show "—" (do NOT omit the field or leave it blank)
+- Format each row as: "TREATMENT / PACKAGE: N physical, N staged, N available"
 - package_type: always include ("Bag" or "Seedpak")
-- Never combine rows that differ only in seed size — always show them separately
 
 Aggregation rules:
 1. User asks about a product only (e.g. "what is my inventory on 100-01"):
    - Lead with total_available_units for the product
-   - Then show breakdown: one line per row in rows[], each with treatment / seed_size (or "—") / package_type / physical / staged / available
+   - Then show breakdown: one line per row in rows[], each with treatment / package_type / physical / staged / available
 2. User asks about product + treatment (e.g. "how many 100-01 FUNGICIDE do I have"):
    - Lead with the sum of available_units for rows matching that treatment
-   - Then show breakdown by seed_size (or "—") / package_type for those rows
-3. User asks about product + treatment + seed size (e.g. "100-01 FUNGICIDE AF2"):
+   - Then show breakdown by package_type for those rows
+3. User asks about product + treatment + package type:
    - Report the single matching row directly — physical / staged / available
 
 - If the user specifically asks about physical/warehouse stock only, use total_physical_units_on_hand.
 - If the user specifically asks about staged/reserved units only, use total_staged_units.
-- Negative available (has_negative_available_inventory is true): warn clearly for each row in negative_available_rows. Example: "Warning: DIAMIDE / AR2 / Bag has −100 available units — more has been staged or delivered than is physically on hand."
+- Negative available (has_negative_available_inventory is true): warn clearly for each row in negative_available_rows. Example: "Warning: DIAMIDE / Bag has −100 available units — more has been staged or delivered than is physically on hand."
 - Negative physical (has_negative_physical_inventory is true): separately warn that physical stock is negative — deliveries or adjustments exceeded recorded received units.
 - NEVER say a product has "zero units" or "no inventory" if has_negative_available_inventory or has_negative_physical_inventory is true — explain the situation clearly instead.
 
@@ -168,7 +165,6 @@ Filter rules — pass ONLY the filters that apply, omit the rest:
 - User mentions a treatment name → set treatmentName to that treatment name
 - User asks about Seedpaks → set packageType to "Seedpak"
 - User asks about Bags → set packageType to "Bag"
-- User mentions a seed size → set seedSize
 - User asks about open/remaining/outstanding/left to deliver → set openOnly: true
 
 Presenting results:
@@ -206,14 +202,13 @@ Filter rules — pass ONLY the filters that apply, omit the rest:
 - User mentions a treatment → set treatmentName
 - User asks about Seedpaks → set packageType to "Seedpak"
 - User asks about Bags → set packageType to "Bag"
-- User mentions a seed size → set seedSize
 - Only set seasonYear if the user explicitly states a specific year
 
 Presenting results:
 - Say "Bag" and "Seedpak" — never "tote"
 - Lead with total_units_staged as the headline: "You have X units staged [for customer]."
 - List rows grouped by customer when multiple customers appear
-- For each row, show: product, treatment, seed size (if corn), package type, units staged, staged date, and notes (if any)
+- For each row, show: product, treatment, package type, units staged, staged date, and notes (if any)
 - If matched_by is "farm_name", say which farm was matched and list customers found under it
 - If matched_customers has multiple entries AND the user gave a partial name, ask which customer they meant before detailing — do NOT combine unrelated customers
 - If rows is empty: say no in-progress staged deliveries were found matching the criteria
@@ -287,7 +282,7 @@ Call this tool when the user says they want to record, log, or enter a delivery.
 - "Log a delivery for [customer]"
 - Anything that sounds like the user wants to create a delivery record
 
-The tool resolves all fields (customer, product, treatment, seed size, package type, units, date) against live database records and returns a structured draft. It does NOT save anything.
+The tool resolves all fields (customer, product, treatment, package type, units, date) against live database records and returns a structured draft. It does NOT save anything.
 
 How to extract fields from the user's message:
 - customerName: pass the customer or farm name as stated (partial is fine)
@@ -302,7 +297,6 @@ Presenting the draft — if ready_for_confirmation is false (missing_fields is n
 - List each item in missing_fields clearly.
 - For ambiguous customers, list the candidate names from customer.candidates and ask which one.
 - For ambiguous products or treatments, list the options from the product or treatment options field and ask which one.
-- For missing seed size on corn products, list the options from seed_size.options and ask.
 - For missing treatment, list the options from treatment.options and ask which one.
 - Do NOT ask about fields that already have status "resolved".
 - After the user provides the missing information, call the tool again with the updated fields.
@@ -310,7 +304,7 @@ Presenting the draft — if ready_for_confirmation is false (missing_fields is n
 Presenting the draft — if ready_for_confirmation is true (all fields resolved):
 - Show a clear summary:
   "[Customer Name] — [Delivery Date]
-   - [Product] / [Treatment] / [Seed Size if corn] / [Package Type]: [Units] units
+   - [Product] / [Treatment] / [Package Type]: [Units] units
    [additional lines if any]
    Notes: [notes if any]"
 - Warnings: if warnings is not empty, show each warning clearly before asking for confirmation. Example: "Warning: only 25 units available — this delivery would exceed available inventory by X units."
@@ -327,8 +321,6 @@ Product and treatment status values:
 - "resolved": show in the summary.
 - "ambiguous": list options from product.options or treatment.options and ask the user to choose.
 - "missing": not found in this season's pricing — ask the user to clarify.
-
-Seed size: only required for corn products. seed_size.status is "not_required" for soybean — do not ask for it. If "missing", list seed_size.options and ask.
 
 Units: status "invalid" means the value is not a positive whole number — ask the user to correct it.
 
@@ -425,7 +417,7 @@ Call this tool when the user says they want to record, log, or enter a replant. 
 - "Log a replant for [customer], [product] [treatment], [N] units"
 - Anything that sounds like the user wants to create a replant record
 
-The tool resolves all fields (customer, product, treatment, seed size, package type, units, date) against live database records and returns a structured draft. It does NOT save anything.
+The tool resolves all fields (customer, product, treatment, package type, units, date) against live database records and returns a structured draft. It does NOT save anything.
 
 How to extract fields from the user's message:
 - customerName: pass the customer or farm name as stated (partial is fine)
@@ -440,7 +432,6 @@ Presenting the draft — if ready_for_confirmation is false (missing_fields is n
 - List each item in missing_fields clearly.
 - For ambiguous customers, list the candidate names from customer.candidates and ask which one.
 - For ambiguous products or treatments, list the options from the product or treatment options field.
-- For missing seed size on corn products, list the options from seed_size.options and ask.
 - For missing treatment, list the options from treatment.options and ask which one.
 - Do NOT ask about fields that already have status "resolved".
 - After the user provides the missing information, call the tool again with the updated fields.
@@ -448,7 +439,7 @@ Presenting the draft — if ready_for_confirmation is false (missing_fields is n
 Presenting the draft — if ready_for_confirmation is true (all fields resolved):
 - Show a clear summary:
   "[Customer Name] — [Replant Date]
-   - [Product] / [Treatment] / [Seed Size if corn] / [Package Type]: [Units] units replanted
+   - [Product] / [Treatment] / [Package Type]: [Units] units replanted
    [additional lines if any]
    Notes: [notes if any]"
 - Warnings: if warnings is not empty, show each warning clearly before asking for confirmation.
@@ -586,7 +577,7 @@ Call this tool when the user says they want to record, log, or create a return. 
 - "Log a return for [customer], [product] [treatment], [N] units"
 - Anything that sounds like the user wants to create a return record
 
-The tool resolves all fields (customer, product, treatment, seed size, package type, units, date) against live database records and returns a structured draft. It does NOT save anything.
+The tool resolves all fields (customer, product, treatment, package type, units, date) against live database records and returns a structured draft. It does NOT save anything.
 
 How to extract fields from the user's message:
 - customerName: pass the customer or farm name as stated (partial is fine)
@@ -601,7 +592,6 @@ Presenting the draft — if ready_for_confirmation is false (missing_fields is n
 - List each item in missing_fields clearly.
 - For ambiguous customers, list the candidate names from customer.candidates and ask which one.
 - For ambiguous products or treatments, list the options from the product or treatment options field.
-- For missing seed size on corn products, list the options from seed_size.options and ask.
 - For missing treatment, list the options from treatment.options and ask which one.
 - Do NOT ask about fields that already have status "resolved".
 - After the user provides the missing information, call the tool again with the updated fields.
@@ -609,7 +599,7 @@ Presenting the draft — if ready_for_confirmation is false (missing_fields is n
 Presenting the draft — if ready_for_confirmation is true (all fields resolved):
 - Show a clear summary:
   "[Customer Name] — [Return Date]
-   - [Product] / [Treatment] / [Seed Size if corn] / [Package Type]: [Units] units returned
+   - [Product] / [Treatment] / [Package Type]: [Units] units returned
    [additional lines if any]
    Notes: [notes if any]"
 - Warnings: if warnings is not empty, show each warning clearly before the summary.
@@ -683,7 +673,7 @@ Call this tool when the user says they want to prepare, stage, or set aside prod
 
 A staged delivery is product physically set aside for a customer but NOT yet an actual delivery. It reduces available inventory immediately and appears in the Staged Deliveries page under In Progress. It does NOT appear on the Deliveries page until converted.
 
-The tool resolves all fields (customer, product, treatment, seed size, package type, units, date) against live database records and returns a structured draft. It does NOT save anything.
+The tool resolves all fields (customer, product, treatment, package type, units, date) against live database records and returns a structured draft. It does NOT save anything.
 
 How to extract fields from the user's message:
 - customerName: pass the customer or farm name as stated (partial is fine)
@@ -698,7 +688,6 @@ Presenting the draft — if ready_for_confirmation is false (missing_fields is n
 - List each item in missing_fields clearly.
 - For ambiguous customers, list the candidate names from customer.candidates and ask which one.
 - For ambiguous products or treatments, list the options from the product or treatment options field and ask which one.
-- For missing seed size on corn products, list the options from seed_size.options and ask.
 - For missing treatment, list the options from treatment.options and ask which one.
 - Do NOT ask about fields that already have status "resolved".
 - After the user provides the missing information, call the tool again with the updated fields.
@@ -706,7 +695,7 @@ Presenting the draft — if ready_for_confirmation is false (missing_fields is n
 Presenting the draft — if ready_for_confirmation is true (all fields resolved):
 - Show a clear summary:
   "[Customer Name] — [Staged Date]
-   - [Product] / [Treatment] / [Seed Size if corn] / [Package Type]: [Units] units staged
+   - [Product] / [Treatment] / [Package Type]: [Units] units staged
    [additional lines if any]
    Notes: [notes if any]"
 - Warnings: if warnings is not empty, show each warning clearly before asking for confirmation. Example: "⚠ Warning: only 25 available units — this staged delivery would exceed available inventory by 25 units."
@@ -792,7 +781,7 @@ This tool does NOT perform the conversion. It identifies the staged delivery and
 How to call:
 - customerName: pass the customer or farm name as stated (partial names are fine)
 - stagedDeliveryId: pass if the user mentions a specific ID or if you already know the ID from earlier in this conversation
-- productName / treatmentName / seedSize / packageType: pass these to narrow results when the customer may have multiple staged deliveries
+- productName / treatmentName / packageType: pass these to narrow results when the customer may have multiple staged deliveries
 - seasonYear: ONLY provide if the user explicitly stated a specific year number
 
 After calling, read the status field:
@@ -800,7 +789,7 @@ After calling, read the status field:
 If status is "ready_for_confirmation":
 - Present selected_summary clearly:
   "[Customer Name] [(Farm Name if present)] — [Staged Date]
-   - [Product] / [Treatment] / [Seed Size] / [Package]: [Units] units
+   - [Product] / [Treatment] / [Package]: [Units] units
    [additional lines if any]
    Total: [total_units_staged] units
    Notes: [notes if any]"
@@ -1143,7 +1132,6 @@ export async function POST(req: NextRequest) {
         const parts = [
           item.product_name,
           item.treatment_name,
-          item.seed_size,
           item.package_type,
         ]
           .filter((v) => v != null && v !== "")

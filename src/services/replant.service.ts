@@ -1,3 +1,4 @@
+import { writeTransaction } from "@/lib/transactions";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browserClient";
 
 export interface ReplantInsert {
@@ -7,7 +8,7 @@ export interface ReplantInsert {
   product_id: string;
   treatment_id: string;
   units_returned: number;
-  seed_size: string | null;
+
   package_type: string;
   order_id: string | null;
   order_item_id: string | null;
@@ -21,20 +22,10 @@ export interface CreateReplantsResult {
 export async function createReplants(
   rows: ReplantInsert[]
 ): Promise<CreateReplantsResult> {
-  const supabase = getSupabaseBrowserClient();
-
-  const { data, error } = await supabase
-    .from("returns")
-    .insert(rows)
-    .select("id");
-
-  if (error) {
-    throw new Error(error.message);
-  }
-
-  return {
-    ids: (data ?? []).map((row: { id: string }) => row.id),
-  };
+  if (!rows.length) throw new Error("Movement items required");
+  const { customer_id, return_date, season_year, notes } = rows[0];
+  const result = await writeTransaction(getSupabaseBrowserClient(), "movement", { kind: "returns", header: { customer_id, return_date, season_year, notes }, lines: rows });
+  return { ids: result.ids! };
 }
 
 /* ---- Fetch replants from view ---- */
@@ -50,7 +41,7 @@ export interface ReplantViewRow {
   treatment_id: string;
   treatment_name: string;
   units_returned: number;
-  seed_size: string | null;
+
   package_type: string;
   order_id: string | null;
   order_item_id: string | null;
@@ -91,7 +82,7 @@ export interface ReplantUpdate {
   product_id: string;
   treatment_id: string;
   units_returned: number;
-  seed_size: string | null;
+
   package_type: string;
   notes: string | null;
 }
@@ -100,29 +91,11 @@ export async function updateReplant(
   returnId: string,
   updates: ReplantUpdate
 ): Promise<void> {
-  const supabase = getSupabaseBrowserClient();
-
-  const { error } = await supabase
-    .from("returns")
-    .update(updates)
-    .eq("id", returnId);
-
-  if (error) {
-    throw new Error(error.message || "Failed to update replant");
-  }
+  await writeTransaction(getSupabaseBrowserClient(), "edit_movements", { kind: "returns", updates: [{ id: returnId, data: updates }] });
 }
 
 /* ---- Delete a replant ---- */
 
 export async function deleteReplant(returnId: string): Promise<void> {
-  const supabase = getSupabaseBrowserClient();
-
-  const { error } = await supabase
-    .from("returns")
-    .delete()
-    .eq("id", returnId);
-
-  if (error) {
-    throw new Error(error.message || "Failed to delete replant");
-  }
+  await writeTransaction(getSupabaseBrowserClient(), "delete_entity", { table: "returns", id: returnId });
 }

@@ -1,5 +1,8 @@
 # Customer Adjustment Report
 
+> Current size-free contracts and transactional save policy: [seed size removal design](../03_Data/seed_size_removal_design.md).
+
+
 ## Overview
 
 The Customer Adjustment Report is a printable, per-customer report available under the **Adjustments** page. It shows all orders, deliveries, replants, and returns for a selected season and customer, plus a reconciliation summary. Users print it to manually review and cross-check invoice adjustments and supplier credit activity.
@@ -51,31 +54,31 @@ Five KPI cards:
 A non-zero Net Adjustment (shown in red) means there is outstanding seed activity that has not been fully settled.
 
 ### Orders
-Detailed table of all order line items. One row per product + treatment + seed size + package type per order.
+Detailed table of all order line items. One row per real order item, keyed by order_item_id; distinct financial terms remain separate.
 
-Columns: Order Date, Order ID, Product, Treatment, Seed Size, Package Type, Retail Price, Sale Price, Units Ordered, Early Pay %, Brand Grower %, Total Discount %, Line Total.
+Columns: Order Date, Order ID, Product, Treatment, Package Type, Retail Price, Sale Price, Units Ordered, Early Pay %, Brand Grower %, Total Discount %, Line Total.
 
 > **User workflow:** This section is spaced for manual annotation — users can cross out lines or add notes when reconciling against supplier invoices.
 
 ### Deliveries
 Detailed table of all delivery lines. One row per delivery line item.
 
-Columns: Delivery Date, Delivery ID, Product, Treatment, Seed Size, Package Type, Units Delivered, Notes.
+Columns: Delivery Date, Delivery ID, Product, Treatment, Package Type, Units Delivered, Notes.
 
 ### Replants
 Detailed table of all replant records. Replants represent seed consumed in a field failure that requires a supplier credit adjustment.
 
-Columns: Replant Date, Replant ID, Product, Treatment, Seed Size, Package Type, Units Replanted, Notes.
+Columns: Replant Date, Replant ID, Product, Treatment, Package Type, Units Replanted, Notes.
 
 ### Returns
 Detailed table of all return records. Returns represent seed returned by the customer to the dealer.
 
-Columns: Return Date, Return ID, Product, Treatment, Seed Size, Package Type, Units Returned, Notes.
+Columns: Return Date, Return ID, Product, Treatment, Package Type, Units Returned, Notes.
 
 ### Reconciliation Summary
-Aggregated reconciliation table. **Seed products only** — packaging items (pallets, seedpak containers) are excluded and tracked separately below. One row per product + treatment + seed size + package type + early pay bucket.
+Aggregated reconciliation table. **Seed products only** — packaging items (pallets, seedpak containers) are excluded and tracked separately below. One row per product + treatment + package type + early pay bucket.
 
-Columns: Product, Treatment, Seed Size, Package Type, Early Pay Bucket, Units Ordered, Units Delivered, Units Replanted, Units Returned, Net Units, Completed.
+Columns: Product, Treatment, Package Type, Early Pay Bucket, Units Ordered, Units Delivered, Units Replanted, Units Returned, Net Units, Completed.
 
 **Net Units formula:**
 ```
@@ -105,12 +108,11 @@ Columns: Date, Type (Delivery/Return), ID, Packaging Item, Units, Notes.
 
 ## Relationship to Year-End Adjustments Tab
 
-The Reconciliation Summary section mirrors the Year-End Adjustments tab, but scoped to one customer at a time and with seed size and package type exposed in the grain.
+The Reconciliation Summary section mirrors the Year-End Adjustments tab, but scoped to one customer at a time and with package type exposed in the grain.
 
 | | Year-End Adjustments tab | Customer Report — Reconciliation Summary |
 |---|---|---|
 | Scope | All customers | One customer |
-| Seed size in grain | No | Yes |
 | Package type in grain | No | Yes |
 | Editable (completed) | Yes — checkbox | Read-only (display only) |
 | Net units formula | Same | Same |
@@ -170,7 +172,6 @@ See [`/docs/03_Data/customer_adjustment_report_views.md`](../03_Data/customer_ad
 
 - All data is read-only on this report. No edits can be made from this tab.
 - The report is scoped to the authenticated user — no cross-user data is visible.
-- Seed size is required for corn products and preserved in all sections.
 - The `UNKNOWN` early pay bucket appears on rows where a delivery, replant, or return has no linked order item (cannot be attributed to an early-pay tier).
 - **Packaging identification:** `products.crop = 'packaging'` is the canonical field. A delivery with `package_type = 'tote'` is seed inside a Seedpak container — it still appears in the seed sections.
 - Packaging deliveries and returns are excluded from the Orders, Deliveries, and Returns detail sections — they appear only in the Packaging Tracking and Packaging Movement Detail sections.

@@ -7,7 +7,7 @@ import OrderItemsTable, {
   createEmptyItem,
   recalcAllItems,
 } from "@/components/orders/OrderItemsTable";
-import { requiresSeedSize } from "@/lib/validation/seed-size";
+
 import CustomerCreatePanel, {
   type CustomerDraft,
 } from "@/components/orders/CustomerCreatePanel";
@@ -288,13 +288,18 @@ export default function OrdersPage() {
             o.treatment_id === dbItem.treatment_id
         );
         return {
-          id: crypto.randomUUID(),
+          id: dbItem.id!,
+          persisted: true,
+          storedFinancials: {
+            input: { units: dbItem.units, productId: dbItem.product_id, treatmentId: dbItem.treatment_id, packageType: dbItem.package_type, retail: dbItem.retail_price_per_unit, breakEven: dbItem.break_even_price_per_unit, tote: dbItem.tote_bulk_discount_per_unit, brandPct: bgPct, earlyPct: epPct },
+            computed: { lineSubtotalBeforeDiscounts: dbItem.line_subtotal_before_discounts, brandGrowerDiscountAmount: dbItem.brand_grower_discount_amount, toteBulkDiscountAmount: dbItem.tote_bulk_discount_amount, lineTotalAfterDiscountsBeforeEarlyPay: dbItem.line_total_after_discounts_before_early_pay, earlyPayDiscountAmount: dbItem.early_pay_discount_amount, lineTotalAfterAllDiscounts: dbItem.line_total_after_all_discounts, profitPerUnit: dbItem.profit_per_unit, totalProfit: dbItem.total_profit },
+          },
           productId: dbItem.product_id,
           treatmentId: dbItem.treatment_id,
           product: opt?.product_name ?? "",
           treatment: opt?.treatment_name ?? "",
           packageType: dbItem.package_type as "bag" | "tote",
-          seedSize: dbItem.seed_size ?? "",
+
           units: dbItem.units,
           toteBulkDiscountPerUnit: dbItem.tote_bulk_discount_per_unit,
           retailPricePerUnit: dbItem.retail_price_per_unit,
@@ -356,21 +361,6 @@ export default function OrdersPage() {
   const handleSaveOrder = async () => {
     if (!canSave || !selectedCustomerId) return;
 
-    // Validate corn lines have seed_size
-    const cropByProduct = new Map(pricingOptions.map((o) => [o.product_id, o.crop]));
-    const newRowErrors: RowErrors = {};
-    let hasRowError = false;
-    for (const line of validLines) {
-      if (requiresSeedSize(cropByProduct.get(line.productId)) && !line.seedSize?.trim()) {
-        newRowErrors[line.id] = { seedSize: true };
-        hasRowError = true;
-      }
-    }
-    if (hasRowError) {
-      setRowErrors(newRowErrors);
-      setSaveError("Seed size is required for corn products. Please select a size for each corn line.");
-      return;
-    }
     setRowErrors({});
 
     setSaving(true);
@@ -397,10 +387,12 @@ export default function OrdersPage() {
     };
 
     const itemPayloads = validLines.map((it) => ({
+      id: it.id,
+      new_item: !it.persisted,
       order_id: editingOrderId ?? "",
       product_id: it.productId,
       treatment_id: it.treatmentId,
-      seed_size: it.seedSize || null,
+
       package_type: it.packageType,
       units: it.units,
       retail_price_per_unit: it.retailPricePerUnit,
@@ -465,7 +457,7 @@ export default function OrdersPage() {
       validLines.map((it) => ({
         product: it.product,
         units: it.units,
-        seedSize: it.seedSize,
+
         packageType: it.packageType,
         treatment: it.treatment,
         retailPricePerUnit: it.retailPricePerUnit,

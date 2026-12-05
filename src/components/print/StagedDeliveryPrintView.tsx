@@ -4,6 +4,7 @@ export interface StagedDeliveryPrintItem {
   product: string;
   treatment: string;
   units: number;
+  packageType?: string;
 }
 
 export interface StagedDeliveryPrintCustomer {
@@ -105,6 +106,7 @@ export default function StagedDeliveryPrintView({
             <tr>
               <th className={styles.colProduct}>Product</th>
               <th className={styles.colTreatment}>Treatment</th>
+                <th className={styles.colPkg}>Package</th>
               <th className={styles.colUnits}>Units Delivered</th>
             </tr>
           </thead>
@@ -113,6 +115,7 @@ export default function StagedDeliveryPrintView({
               <tr key={i}>
                 <td>{it.product}</td>
                 <td>{it.treatment}</td>
+                  <td>{(it.packageType === "tote" || it.packageType === "Seedpak") ? "Seedpak" : it.packageType ? "Bag" : "—"}</td>
                 <td className={styles.numCell}>{it.units}</td>
               </tr>
             ))}
@@ -121,10 +124,11 @@ export default function StagedDeliveryPrintView({
                 <td>&nbsp;</td>
                 <td />
                 <td />
+                <td />
               </tr>
             ))}
             <tr className={styles.totalRow}>
-              <td colSpan={2}>TOTAL UNITS</td>
+              <td colSpan={3}>TOTAL UNITS</td>
               <td className={styles.numCell}>{totalUnits}</td>
             </tr>
           </tbody>

@@ -180,9 +180,8 @@
 }
 
 /* Explicit column widths */
-.colProduct { width: 22%; }
+.colProduct { width: 30%; }
 .colQty { width: 5%; }
-.colSize { width: 8%; }
 .colPkg { width: 9%; }
 .colTreatment { width: 14%; }
 .colRetail { width: 10%; }

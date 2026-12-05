@@ -19,9 +19,12 @@ interface AnchorRow {
 }
 
 interface SiblingRow {
+  product_id: string;
+  treatment_id: string;
+  package_type: string;
   product_name: string;
   treatment_name: string;
-  seed_size: string | null;
+
   units_delivered: number;
 }
 
@@ -77,7 +80,7 @@ export default function DeliveryPrintByIdPage() {
       // (customer_id, delivery_date, season_year, notes, created_at) grouping.
       let siblingQuery = supabase
         .from("v_deliveries_this_season")
-        .select("product_name, treatment_name, seed_size, units_delivered");
+        .select("product_id, treatment_id, package_type, product_name, treatment_name, units_delivered");
 
       if (anchor.delivery_header_id) {
         siblingQuery = siblingQuery.eq("delivery_header_id", anchor.delivery_header_id);
@@ -100,11 +103,11 @@ export default function DeliveryPrintByIdPage() {
 
       const siblings = (siblingRows ?? []) as SiblingRow[];
 
-      // 3. Aggregate units by (product_name, treatment_name, seed_size).
+      // 3. Aggregate units by (product_name, treatment_name).
       // Multiple DB rows for the same product (split across order allocations) become one print line.
       const itemMap = new Map<string, DeliveryPrintItem>();
       for (const row of siblings) {
-        const key = `${row.product_name}||${row.treatment_name}||${row.seed_size ?? ""}`;
+        const key = `${row.product_id}||${row.treatment_id}||${row.package_type}`;
         const existing = itemMap.get(key);
         if (existing) {
           existing.units += row.units_delivered;
@@ -112,6 +115,7 @@ export default function DeliveryPrintByIdPage() {
           itemMap.set(key, {
             product: row.product_name,
             treatment: row.treatment_name,
+            packageType: row.package_type,
             units: row.units_delivered,
           });
         }

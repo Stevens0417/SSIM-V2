@@ -1,5 +1,8 @@
 # Tools Architecture
 
+> Current size-free contracts and transactional save policy: [seed size removal design](03_Data/seed_size_removal_design.md).
+
+
 ## Purpose
 Tools are the ONLY way the agent accesses user data.
 
@@ -48,7 +51,6 @@ Input:
 Output:
 - product_name
 - treatment_name
-- seed_size
 - package_type
 - units_on_hand
 

@@ -12,7 +12,7 @@ import {
   fetchPricingOptions,
   type PricingOption,
 } from "@/services/pricing.service";
-import { requiresSeedSize } from "@/lib/validation/seed-size";
+
 import {
   fetchCustomers,
   type CustomerOption,
@@ -35,7 +35,6 @@ import {
   type CustomerOrderStatusRow,
 } from "@/services/delivery.service";
 import CustomerOrderStatusTable from "@/components/deliveries/CustomerOrderStatusTable";
-import { findOrderLineMatches } from "@/services/orderMatching.service";
 import styles from "./replants.module.css";
 
 function todayISO(): string {
@@ -227,7 +226,7 @@ export default function ReplantsPage() {
     const cropByProduct = new Map(pricingOptions.map((o) => [o.product_id, o.crop]));
 
     for (const row of nonEmptyRows) {
-      const rowErr: { product?: boolean; treatment?: boolean; units?: boolean; seedSize?: boolean } = {};
+      const rowErr: { product?: boolean; treatment?: boolean; units?: boolean;  } = {};
       if (!row.productId) {
         rowErr.product = true;
         ok = false;
@@ -240,10 +239,7 @@ export default function ReplantsPage() {
         rowErr.units = true;
         ok = false;
       }
-      if (requiresSeedSize(cropByProduct.get(row.productId)) && !row.seedSize?.trim()) {
-        rowErr.seedSize = true;
-        ok = false;
-      }
+
       if (Object.keys(rowErr).length > 0) {
         rErrors[row.id] = rowErr;
       }
@@ -270,37 +266,12 @@ export default function ReplantsPage() {
     setIsSaving(true);
 
     try {
-      const linesToMatch = rowsToSave.map((row) => ({
-        product_id: row.productId,
-        treatment_id: row.treatmentId,
-        seed_size: row.seedSize || null,
-        package_type: row.packageType,
-        units: row.units,
+      const payloadRows: ReplantEntryInsert[] = rowsToSave.map((row) => ({
+        replant_date: replantDate, season_year: seasonYear!, customer_id: selectedCustomerId!,
+        product_id: row.productId, treatment_id: row.treatmentId,
+        units_replanted: row.units, package_type: row.packageType,
+        order_id: null, order_item_id: null, notes: notes.trim() || null,
       }));
-
-      const allAllocations = await findOrderLineMatches(
-        selectedCustomerId!,
-        seasonYear!,
-        linesToMatch
-      );
-
-      const payloadRows: ReplantEntryInsert[] = rowsToSave.map((row, i) => {
-        // Use highest-priority matching order line (first allocation), or null if none
-        const match = allAllocations[i][0] ?? null;
-        return {
-          replant_date: replantDate,
-          season_year: seasonYear!,
-          customer_id: selectedCustomerId!,
-          product_id: row.productId,
-          treatment_id: row.treatmentId,
-          units_replanted: row.units,
-          seed_size: row.seedSize || null,
-          package_type: row.packageType,
-          order_id: match?.order_id ?? null,
-          order_item_id: match?.order_item_id ?? null,
-          notes: notes.trim() || null,
-        };
-      });
 
       const result = await createReplantEntries(payloadRows);
       setSaveSuccess(`Saved replant (${result.ids.length} lines).`);
@@ -312,7 +283,7 @@ export default function ReplantsPage() {
       }
     } catch (err) {
       console.error("Replant save error:", err);
-      setSaveError("Could not save replant. Please try again.");
+      setSaveError(err instanceof Error ? err.message : "Could not save replant.");
     } finally {
       setIsSaving(false);
     }
@@ -346,6 +317,7 @@ export default function ReplantsPage() {
     const printItems: ReplantPrintItem[] = validLines.map((row) => ({
       product: row.product,
       treatment: row.treatment,
+      packageType: row.packageType,
       units: row.units,
     }));
 
@@ -419,7 +391,7 @@ export default function ReplantsPage() {
       product_id: string;
       treatment_id: string;
       units_replanted: number;
-      seed_size: string | null;
+
       package_type: string;
       notes: string | null;
     }

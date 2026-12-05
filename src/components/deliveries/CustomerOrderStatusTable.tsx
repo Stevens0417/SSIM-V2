@@ -58,7 +58,7 @@ export default function CustomerOrderStatusTable({
                     <tr>
                       <th>Product</th>
                       <th>Treatment</th>
-                      <th className={styles.center}>Size</th>
+
                       <th className={styles.center}>Pkg</th>
                       <th className={styles.center}>Ordered</th>
                       <th className={styles.center}>Delivered</th>
@@ -73,7 +73,7 @@ export default function CustomerOrderStatusTable({
                       <tr key={row.order_item_id}>
                         <td>{row.product_name}</td>
                         <td>{row.treatment_name}</td>
-                        <td className={styles.center}>{row.seed_size || "—"}</td>
+
                         <td className={styles.center}>{row.package_type}</td>
                         <td className={styles.center}>{row.ordered_units}</td>
                         <td className={styles.center}>{row.delivered_units}</td>

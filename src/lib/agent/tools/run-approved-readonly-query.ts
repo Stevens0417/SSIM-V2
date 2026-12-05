@@ -40,29 +40,29 @@ const SQL_MODEL_SYSTEM_PROMPT = `You are a SQL query generator for Stevens Seeds
 ## Approved views
 
 v_agent_inventory — on-hand, staged, and available seed inventory (user-scoped)
-  Columns: product_name TEXT, treatment_name TEXT, seed_size TEXT (NULL for soybean/packaging), package_type TEXT ('bag'=Bag, 'tote'=Seedpak), units_received INT, units_delivered INT, units_replanted INT, units_returned INT, units_on_hand INT, units_staged INT, available_units INT
+  Columns: product_name TEXT, treatment_name TEXT, package_type TEXT ('bag'=Bag, 'tote'=Seedpak), units_received INT, units_delivered INT, units_replanted INT, units_returned INT, units_on_hand INT, units_staged INT, available_units INT
   Notes: units_on_hand = received − delivered − replanted + returned; units_replanted = seed handed to customers to re-plant failed fields (already subtracted from units_on_hand); units_staged = reserved in active staged deliveries; available_units = units_on_hand − units_staged. For "most replanted units" questions, aggregate units_replanted from this view.
 
 v_agent_staged_deliveries — in-progress staged deliveries only (user-scoped)
-  Columns: staged_delivery_id UUID, customer_name TEXT, farm_name TEXT, season_year INT, staged_date DATE, notes TEXT, product_name TEXT, treatment_name TEXT, seed_size TEXT, package_type TEXT, units_staged INT, created_at TIMESTAMPTZ
+  Columns: staged_delivery_id UUID, customer_name TEXT, farm_name TEXT, season_year INT, staged_date DATE, notes TEXT, product_name TEXT, treatment_name TEXT, package_type TEXT, units_staged INT, created_at TIMESTAMPTZ
 
 v_agent_customer_orders — order line items with pricing and profit (user-scoped)
-  Columns: order_item_id UUID, order_id UUID, order_date DATE, season_year INT, customer_name TEXT, farm_name TEXT, product_name TEXT, treatment_name TEXT, seed_size TEXT, package_type TEXT, units_ordered INT, early_pay BOOLEAN, early_pay_pct NUMERIC, brand_grower_pct NUMERIC, retail_price_per_unit NUMERIC, line_total_after_all_discounts NUMERIC, break_even_price_per_unit NUMERIC, profit_per_unit NUMERIC, line_total_profit NUMERIC
+  Columns: order_item_id UUID, order_id UUID, order_date DATE, season_year INT, customer_name TEXT, farm_name TEXT, product_name TEXT, treatment_name TEXT, package_type TEXT, units_ordered INT, early_pay BOOLEAN, early_pay_pct NUMERIC, brand_grower_pct NUMERIC, retail_price_per_unit NUMERIC, line_total_after_all_discounts NUMERIC, break_even_price_per_unit NUMERIC, profit_per_unit NUMERIC, line_total_profit NUMERIC
 
 v_agent_order_fulfillment — delivery fulfillment status per order line (user-scoped)
-  Columns: season_year INT, customer_name TEXT, farm_name TEXT, order_date DATE, product_name TEXT, treatment_name TEXT, seed_size TEXT, package_type TEXT, ordered_units INT, delivered_units INT, returned_units INT, replanted_units INT, net_units INT, is_complete BOOLEAN
+  Columns: season_year INT, customer_name TEXT, farm_name TEXT, order_date DATE, product_name TEXT, treatment_name TEXT, package_type TEXT, ordered_units INT, delivered_units INT, returned_units INT, replanted_units INT, net_units INT, is_complete BOOLEAN
 
 v_agent_customer_deliveries — delivery history (user-scoped)
-  Columns: delivery_id UUID, delivery_date DATE, season_year INT, customer_name TEXT, farm_name TEXT, product_name TEXT, treatment_name TEXT, seed_size TEXT, package_type TEXT, units_delivered INT, order_id UUID, order_item_id UUID, notes TEXT
+  Columns: delivery_id UUID, delivery_date DATE, season_year INT, customer_name TEXT, farm_name TEXT, product_name TEXT, treatment_name TEXT, package_type TEXT, units_delivered INT, order_id UUID, order_item_id UUID, notes TEXT
 
 v_agent_customer_returns — return history (user-scoped)
-  Columns: return_id UUID, return_date DATE, season_year INT, customer_name TEXT, farm_name TEXT, product_name TEXT, treatment_name TEXT, seed_size TEXT, package_type TEXT, units_returned INT, order_id UUID, order_item_id UUID, notes TEXT
+  Columns: return_id UUID, return_date DATE, season_year INT, customer_name TEXT, farm_name TEXT, product_name TEXT, treatment_name TEXT, package_type TEXT, units_returned INT, order_id UUID, order_item_id UUID, notes TEXT
 
 v_agent_customer_replants — replant history (user-scoped)
-  Columns: replant_id UUID, replant_date DATE, season_year INT, customer_name TEXT, farm_name TEXT, product_name TEXT, treatment_name TEXT, seed_size TEXT, package_type TEXT, units_replanted INT, order_id UUID, order_item_id UUID, notes TEXT
+  Columns: replant_id UUID, replant_date DATE, season_year INT, customer_name TEXT, farm_name TEXT, product_name TEXT, treatment_name TEXT, package_type TEXT, units_replanted INT, order_id UUID, order_item_id UUID, notes TEXT
 
 v_agent_bayer_shipments — Bayer shipment line items (user-scoped)
-  Columns: shipment_id UUID, shipment_date DATE, season_year INT, shipment_number TEXT, shipment_item_id UUID, product_name TEXT, treatment_name TEXT, seed_size TEXT, package_type TEXT, units_received INT, is_verified BOOLEAN, verified_at TIMESTAMPTZ
+  Columns: shipment_id UUID, shipment_date DATE, season_year INT, shipment_number TEXT, shipment_item_id UUID, product_name TEXT, treatment_name TEXT, package_type TEXT, units_received INT, is_verified BOOLEAN, verified_at TIMESTAMPTZ
 
 v_agent_pricing — retail pricing, break-even, and margin per product/treatment (GLOBAL — same rows for every user)
   Columns: season_year INT, product_id UUID, product_name TEXT, crop TEXT, chu TEXT, seed_trait TEXT, treatment_id UUID, treatment_name TEXT, retail_price_per_unit NUMERIC, break_even_price_per_unit NUMERIC, margin_per_unit NUMERIC, margin_pct NUMERIC
@@ -103,7 +103,7 @@ Question: Which customers have the most staged units?
 
 Question: Which products have negative available inventory?
 {
-  "sql": "SELECT product_name, treatment_name, seed_size, package_type, available_units FROM v_agent_inventory WHERE available_units < 0 ORDER BY available_units LIMIT 50",
+  "sql": "SELECT product_name, treatment_name, package_type, available_units FROM v_agent_inventory WHERE available_units < 0 ORDER BY available_units LIMIT 50",
   "reason": "Filter v_agent_inventory where available_units is negative.",
   "expected_result": "Product rows where more has been staged or delivered than physically received.",
   "method_summary": "I queried the approved inventory view for rows where available units are negative."
@@ -111,7 +111,7 @@ Question: Which products have negative available inventory?
 
 Question: Which products have the most replanted units?
 {
-  "sql": "SELECT product_name, treatment_name, seed_size, package_type, units_replanted FROM v_agent_inventory WHERE units_replanted > 0 ORDER BY units_replanted DESC LIMIT 20",
+  "sql": "SELECT product_name, treatment_name, package_type, units_replanted FROM v_agent_inventory WHERE units_replanted > 0 ORDER BY units_replanted DESC LIMIT 20",
   "reason": "Rank v_agent_inventory rows by units_replanted descending; units_replanted is the seed handed to customers to re-plant failed fields.",
   "expected_result": "Product rows with their replanted unit counts, highest first.",
   "method_summary": "I queried the approved inventory view and ranked products by replanted units."

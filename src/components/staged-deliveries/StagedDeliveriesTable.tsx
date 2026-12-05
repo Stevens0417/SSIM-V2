@@ -160,7 +160,7 @@ export default function StagedDeliveriesTable({
                 <th>Customer</th>
                 <th>Product</th>
                 <th>Treatment</th>
-                <th className={styles.center}>Size</th>
+
                 <th className={styles.center}>Pkg</th>
                 <th className={styles.right}>Units</th>
                 <th>Notes</th>
@@ -177,7 +177,7 @@ export default function StagedDeliveriesTable({
                   <td>{r.customer_name}</td>
                   <td>{r.product_name}</td>
                   <td>{r.treatment_name}</td>
-                  <td className={styles.center}>{r.seed_size || "—"}</td>
+
                   <td className={styles.center}>{fmtPackageType(r.package_type)}</td>
                   <td className={styles.mono}>{r.units_staged}</td>
                   <td className={styles.notes}>

@@ -1,3 +1,4 @@
+import { WRITE_CONTRACT, writeTransaction } from "@/lib/transactions";
 import { tool, jsonSchema } from "ai";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -43,126 +44,6 @@ interface ToolOutput {
   tool_error_message?: string;
 }
 
-// ─── Server-safe order matching ───────────────────────────────────────────────
-// Duplicated from save-confirmed-delivery.ts — server-only tools each carry
-// their own copy so there is no cross-tool import coupling.
-
-interface ConvLine {
-  product_id: string;
-  treatment_id: string;
-  seed_size: string | null;
-  package_type: string;
-  units: number;
-}
-
-interface OrderLineAllocation {
-  order_id: string;
-  order_item_id: string;
-  units: number;
-}
-
-type OrderMeta = {
-  id: string;
-  order_date: string;
-  created_at: string;
-  early_pay_pct: number | null;
-};
-
-type StatusRow = {
-  order_id: string;
-  order_item_id: string;
-  product_id: string;
-  treatment_id: string;
-  seed_size: string | null;
-  package_type: string | null;
-  net_units: number;
-};
-
-async function serverFindOrderLineMatches(
-  userClient: SupabaseClient,
-  customerId: string,
-  seasonYear: number,
-  lines: ConvLine[]
-): Promise<OrderLineAllocation[][]> {
-  const { data: orders, error: ordersError } = await userClient
-    .from("orders")
-    .select("id, order_date, created_at, early_pay_pct")
-    .eq("customer_id", customerId)
-    .eq("season_year", seasonYear);
-
-  if (ordersError)
-    throw new Error(ordersError.message || "Failed to fetch orders for matching");
-
-  const orderList = (orders ?? []) as OrderMeta[];
-  if (orderList.length === 0) return lines.map(() => []);
-
-  const orderIds = orderList.map((o) => o.id);
-  const orderMeta = new Map(orderList.map((o) => [o.id, o]));
-
-  const { data: statusRows, error: statusError } = await userClient
-    .from("v_delivery_customer_order_status")
-    .select(
-      "order_id, order_item_id, product_id, treatment_id, seed_size, package_type, net_units"
-    )
-    .in("order_id", orderIds);
-
-  if (statusError)
-    throw new Error(statusError.message || "Failed to fetch order status for matching");
-
-  const statusList = (statusRows ?? []) as StatusRow[];
-
-  const openUnits = new Map<string, number>(
-    statusList.map((r) => [r.order_item_id, Math.max(0, r.net_units)])
-  );
-
-  function prioritySort(a: StatusRow, b: StatusRow): number {
-    const am = orderMeta.get(a.order_id)!;
-    const bm = orderMeta.get(b.order_id)!;
-    const aEarly = (am.early_pay_pct ?? 0) > 0 ? 1 : 0;
-    const bEarly = (bm.early_pay_pct ?? 0) > 0 ? 1 : 0;
-    if (bEarly !== aEarly) return bEarly - aEarly;
-    if (am.order_date !== bm.order_date) return am.order_date < bm.order_date ? -1 : 1;
-    if (am.created_at !== bm.created_at) return am.created_at < bm.created_at ? -1 : 1;
-    return a.order_id < b.order_id ? -1 : 1;
-  }
-
-  return lines.map((line) => {
-    const candidates = statusList
-      .filter(
-        (r) =>
-          r.product_id === line.product_id &&
-          r.treatment_id === line.treatment_id &&
-          (r.seed_size ?? null) === (line.seed_size ?? null) &&
-          (r.package_type ?? "bag") === line.package_type &&
-          (openUnits.get(r.order_item_id) ?? 0) > 0
-      )
-      .sort(prioritySort);
-
-    if (candidates.length === 0) return [];
-
-    const allocations: OrderLineAllocation[] = [];
-    let remaining = line.units;
-
-    for (const candidate of candidates) {
-      if (remaining <= 0) break;
-      const available = openUnits.get(candidate.order_item_id) ?? 0;
-      if (available <= 0) continue;
-      const take = Math.min(available, remaining);
-      allocations.push({
-        order_id: candidate.order_id,
-        order_item_id: candidate.order_item_id,
-        units: take,
-      });
-      openUnits.set(candidate.order_item_id, available - take);
-      remaining -= take;
-    }
-
-    return allocations;
-  });
-}
-
-// ─── View row shape ───────────────────────────────────────────────────────────
-
 interface StagedDeliveryViewRow {
   staged_delivery_id: string;
   staged_date: string;
@@ -174,7 +55,7 @@ interface StagedDeliveryViewRow {
   season_year: number;
   product_id: string;
   treatment_id: string;
-  seed_size: string | null;
+
   package_type: string;
   units_staged: number;
 }
@@ -188,7 +69,7 @@ interface DeliveryInsertRow {
   product_id: string;
   treatment_id: string;
   units_delivered: number;
-  seed_size: string | null;
+
   package_type: string;
   order_id: string | null;
   order_item_id: string | null;
@@ -264,11 +145,27 @@ export function makeConvertConfirmedStagedDeliveryTool(
         return log(out, "not_confirmed", null);
       }
 
+      // Require a current-contract preparation in this chat. A confirmation of an
+      // old size-dependent summary must not authorize the changed allocation policy.
+      const { data: preparations, error: preparationError } = await userClient
+        .from("agent_tool_calls")
+        .select("output_json")
+        .eq("tool_name", "prepare_staged_delivery_conversion")
+        .eq("thread_id", threadId)
+        .eq("user_id", userId)
+        .contains("output_json", { staged_delivery_id: input.staged_delivery_id, status: "ready_for_confirmation", contract_version: WRITE_CONTRACT })
+        .order("created_at", { ascending: false })
+        .limit(1);
+      if (preparationError || !preparations?.length) {
+        const msg = "Conversion summary is outdated or unavailable. Run prepare_staged_delivery_conversion again and ask the user to confirm the refreshed summary.";
+        return log({ success: false, staged_delivery_id: input.staged_delivery_id, delivery_ids: [], delivery_id: null, delivery_rows_created: 0, customer_name: null, converted_at: null, print_url: null, tool_error: true, tool_error_message: msg }, "error", msg);
+      }
+
       // ── Step 2: Fetch staged delivery rows via userClient (RLS-enforced) ─
       const { data: viewData, error: viewError } = await userClient
         .from("v_staged_deliveries")
         .select(
-          "staged_delivery_id, staged_date, customer_id, customer_name, farm_name, notes, status, season_year, product_id, treatment_id, seed_size, package_type, units_staged"
+          "staged_delivery_id, staged_date, customer_id, customer_name, farm_name, notes, status, season_year, product_id, treatment_id, package_type, units_staged"
         )
         .eq("staged_delivery_id", input.staged_delivery_id);
 
@@ -309,192 +206,16 @@ export function makeConvertConfirmedStagedDeliveryTool(
 
       const anchor = rows[0];
 
-      // ── Step 3: Verify status is in_progress ─────────────────────────────
-      if (anchor.status !== "in_progress") {
-        const out: ToolOutput = {
-          success: false,
-          staged_delivery_id: input.staged_delivery_id,
-          delivery_ids: [],
-          delivery_id: null,
-          delivery_rows_created: 0,
-          customer_name: anchor.customer_name,
-          converted_at: null,
-          print_url: null,
-          tool_error: true,
-          tool_error_message: `This staged delivery has already been ${anchor.status} and cannot be converted again.`,
-        };
-        return log(out, "error", `status is '${anchor.status}'`);
-      }
-
-      // ── Step 4: Build lines for order matching ────────────────────────────
-      const lines: ConvLine[] = rows.map((r) => ({
-        product_id: r.product_id,
-        treatment_id: r.treatment_id,
-        seed_size: r.seed_size ?? null,
-        package_type: r.package_type,
-        units: r.units_staged,
-      }));
-
-      // ── Step 5: Run server-safe order matching ────────────────────────────
-      let allocationsPerLine: OrderLineAllocation[][];
+      let result;
       try {
-        allocationsPerLine = await serverFindOrderLineMatches(
-          userClient,
-          anchor.customer_id,
-          anchor.season_year,
-          lines
-        );
+        result = await writeTransaction(userClient, "convert", { id: input.staged_delivery_id });
       } catch (err) {
-        const msg = err instanceof Error ? err.message : "Order matching failed";
-        const out: ToolOutput = {
-          success: false,
-          staged_delivery_id: input.staged_delivery_id,
-          delivery_ids: [],
-          delivery_id: null,
-          delivery_rows_created: 0,
-          customer_name: anchor.customer_name,
-          converted_at: null,
-          print_url: null,
-          tool_error: true,
-          tool_error_message: msg,
-        };
+        const msg = err instanceof Error ? err.message : "Conversion failed";
+        const out: ToolOutput = { success: false, staged_delivery_id: input.staged_delivery_id, delivery_ids: [], delivery_id: null, delivery_rows_created: 0, customer_name: anchor.customer_name, converted_at: null, print_url: null, tool_error: true, tool_error_message: msg };
         return log(out, "error", msg);
       }
-
-      // ── Step 6a: Create delivery header ──────────────────────────────────
-      const { data: headerData, error: headerErr } = await userClient
-        .from("delivery_headers")
-        .insert({
-          customer_id: anchor.customer_id,
-          delivery_date: anchor.staged_date,
-          season_year: anchor.season_year,
-          notes: anchor.notes ?? null,
-        })
-        .select("id")
-        .single();
-
-      if (headerErr || !headerData) {
-        const msg = headerErr?.message ?? "Failed to create delivery header";
-        const out: ToolOutput = {
-          success: false,
-          staged_delivery_id: input.staged_delivery_id,
-          delivery_ids: [],
-          delivery_id: null,
-          delivery_rows_created: 0,
-          customer_name: anchor.customer_name,
-          converted_at: null,
-          print_url: null,
-          tool_error: true,
-          tool_error_message: msg,
-        };
-        return log(out, "error", msg);
-      }
-
-      const headerId = (headerData as { id: string }).id;
-
-      // ── Step 6b: Build delivery insert rows ──────────────────────────────
-      const deliveryRows: DeliveryInsertRow[] = [];
-
-      for (let i = 0; i < rows.length; i++) {
-        const row = rows[i];
-        const allocations = allocationsPerLine[i];
-        const shared: Omit<DeliveryInsertRow, "units_delivered" | "order_id" | "order_item_id"> = {
-          delivery_date: anchor.staged_date,
-          season_year: anchor.season_year,
-          customer_id: anchor.customer_id,
-          product_id: row.product_id,
-          treatment_id: row.treatment_id,
-          seed_size: row.seed_size ?? null,
-          package_type: row.package_type,
-          notes: anchor.notes ?? null,
-          delivery_header_id: headerId,
-        };
-
-        if (allocations.length === 0) {
-          deliveryRows.push({
-            ...shared,
-            units_delivered: row.units_staged,
-            order_id: null,
-            order_item_id: null,
-          });
-        } else {
-          let allocated = 0;
-          for (const alloc of allocations) {
-            deliveryRows.push({
-              ...shared,
-              units_delivered: alloc.units,
-              order_id: alloc.order_id,
-              order_item_id: alloc.order_item_id,
-            });
-            allocated += alloc.units;
-          }
-          const remainder = row.units_staged - allocated;
-          if (remainder > 0) {
-            deliveryRows.push({
-              ...shared,
-              units_delivered: remainder,
-              order_id: null,
-              order_item_id: null,
-            });
-          }
-        }
-      }
-
-      // ── Step 7: Insert delivery rows via userClient ───────────────────────
-      // user_id is set by DB DEFAULT auth.uid() — do not include it in the insert.
-      const { data: insertedDeliveries, error: insertError } = await userClient
-        .from("deliveries")
-        .insert(deliveryRows)
-        .select("id");
-
-      if (insertError || !insertedDeliveries) {
-        const msg = insertError?.message ?? "Failed to insert delivery rows";
-        const out: ToolOutput = {
-          success: false,
-          staged_delivery_id: input.staged_delivery_id,
-          delivery_ids: [],
-          delivery_id: null,
-          delivery_rows_created: 0,
-          customer_name: anchor.customer_name,
-          converted_at: null,
-          print_url: null,
-          tool_error: true,
-          tool_error_message: msg,
-        };
-        return log(out, "error", msg);
-      }
-
-      const deliveryIds = (insertedDeliveries as Array<{ id: string }>).map((r) => r.id);
-
-      // ── Step 8: Mark staged delivery as converted ─────────────────────────
-      // AND status = 'in_progress' guard prevents a race condition where two
-      // concurrent conversion attempts could both succeed.
-      const convertedAt = new Date().toISOString();
-      const { error: updateError } = await userClient
-        .from("staged_deliveries")
-        .update({ status: "converted", converted_at: convertedAt })
-        .eq("id", input.staged_delivery_id)
-        .eq("status", "in_progress");
-
-      if (updateError) {
-        const msg =
-          "Delivery rows were created but the staged delivery could not be marked as converted. " +
-          "Check the Deliveries page and refresh the Staged Deliveries list. Error: " +
-          updateError.message;
-        const out: ToolOutput = {
-          success: false,
-          staged_delivery_id: input.staged_delivery_id,
-          delivery_ids: deliveryIds,
-          delivery_id: deliveryIds[0] ?? null,
-          delivery_rows_created: deliveryIds.length,
-          customer_name: anchor.customer_name,
-          converted_at: null,
-          print_url: null,
-          tool_error: true,
-          tool_error_message: msg,
-        };
-        return log(out, "error", updateError.message);
-      }
+      const deliveryIds = result.ids!;
+      const convertedAt = result.converted_at!;
 
       // ── Step 9: Build print URL and return ───────────────────────────────
       const firstDeliveryId = deliveryIds[0] ?? null;

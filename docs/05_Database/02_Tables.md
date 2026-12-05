@@ -1,5 +1,8 @@
 # Tables
 
+> Current size-free contracts and transactional save policy: [seed size removal design](../03_Data/seed_size_removal_design.md).
+
+
 This file documents all core tables for SSIM.
 
 ---
@@ -100,7 +103,7 @@ Orders are not guaranteed to match delivery reality (customers can substitute at
 - `product_id` (FK → products)
 - `treatment_id` (FK → treatments)
 - `units` (int)
-- Optional: seed size, package type, discounts, computed totals, etc.
+- Optional: package type, discounts, computed totals, etc.
 
 **Relationships**
 - order_items → deliveries/returns/replants (optional linkage via `order_item_id`)

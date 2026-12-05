@@ -1,3 +1,4 @@
+import { writeTransaction } from "@/lib/transactions";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browserClient";
 
 export interface OrderPayload {
@@ -19,10 +20,12 @@ export interface OrderPayload {
 }
 
 export interface OrderItemPayload {
+  id?: string;
+  new_item?: boolean;
   order_id: string;
   product_id: string;
   treatment_id: string;
-  seed_size: string | null;
+
   package_type: string;
   units: number;
   retail_price_per_unit: number;
@@ -42,38 +45,8 @@ export async function saveOrder(
   order: OrderPayload,
   items: OrderItemPayload[]
 ): Promise<string> {
-  const sb = getSupabaseBrowserClient();
-
-  // 1) Insert order header
-  const { data: orderRow, error: orderError } = await sb
-    .from("orders")
-    .insert(order)
-    .select("id")
-    .single();
-
-  if (orderError) {
-    throw new Error(orderError.message || "Failed to save order");
-  }
-
-  const orderId = (orderRow as { id: string }).id;
-
-  // 2) Insert order items
-  const itemsWithOrderId = items.map((item) => ({
-    ...item,
-    order_id: orderId,
-  }));
-
-  const { error: itemsError } = await sb
-    .from("order_items")
-    .insert(itemsWithOrderId);
-
-  if (itemsError) {
-    // Rollback: delete the orphan order header
-    await sb.from("orders").delete().eq("id", orderId);
-    throw new Error(itemsError.message || "Failed to save order items");
-  }
-
-  return orderId;
+  const result = await writeTransaction(getSupabaseBrowserClient(), "save_order", { header: order, items: items.map(({ order_id, ...item }) => item) });
+  return result.id!;
 }
 
 /* ---- List orders for a season ---- */
@@ -152,42 +125,14 @@ export async function fetchOrderWithItems(
   };
 }
 
-/* ---- Update existing order (delete old items, re-insert) ---- */
+/* ---- Atomic order edit retaining existing item IDs ---- */
 
 export async function updateOrder(
   orderId: string,
   order: OrderPayload,
   items: OrderItemPayload[]
 ): Promise<void> {
-  const sb = getSupabaseBrowserClient();
-
-  // 1) Delete old items
-  const { error: deleteError } = await sb
-    .from("order_items")
-    .delete()
-    .eq("order_id", orderId);
-
-  if (deleteError) throw new Error(deleteError.message || "Failed to update order items");
-
-  // 2) Update order header
-  const { error: orderError } = await sb
-    .from("orders")
-    .update(order)
-    .eq("id", orderId);
-
-  if (orderError) throw new Error(orderError.message || "Failed to update order");
-
-  // 3) Insert new items
-  const itemsWithOrderId = items.map((item) => ({
-    ...item,
-    order_id: orderId,
-  }));
-
-  const { error: itemsError } = await sb
-    .from("order_items")
-    .insert(itemsWithOrderId);
-
-  if (itemsError) throw new Error(itemsError.message || "Failed to save order items");
+  await writeTransaction(getSupabaseBrowserClient(), "save_order", { id: orderId, header: order, items: items.map(({ order_id, ...item }) => item) });
 }
 
 /* ---- Fetch line items from v_order_items_this_season ---- */
@@ -203,7 +148,7 @@ export interface OrderItemViewRow {
   product_name: string;
   treatment_id: string;
   treatment_name: string;
-  seed_size: string | null;
+
   package_type: string;
   units: number;
   retail_price_per_unit: number;
@@ -223,7 +168,7 @@ export async function fetchOrderItemsThisSeason(): Promise<OrderItemViewRow[]> {
   const sb = getSupabaseBrowserClient();
   const { data, error } = await sb
     .from("v_order_items_this_season")
-    .select("order_item_id, order_id, order_date, customer_id, customer_name, notes, product_id, product_name, treatment_id, treatment_name, seed_size, package_type, units, retail_price_per_unit, brand_grower_pct, early_pay_pct, brand_grower_discount_amount, tote_bulk_discount_amount, early_pay_discount_amount, line_total_after_discounts_before_early_pay, line_total_after_all_discounts, break_even_price_per_unit, profit_per_unit, line_total_profit")
+    .select("order_item_id, order_id, order_date, customer_id, customer_name, notes, product_id, product_name, treatment_id, treatment_name, package_type, units, retail_price_per_unit, brand_grower_pct, early_pay_pct, brand_grower_discount_amount, tote_bulk_discount_amount, early_pay_discount_amount, line_total_after_discounts_before_early_pay, line_total_after_all_discounts, break_even_price_per_unit, profit_per_unit, line_total_profit")
     .order("order_date", { ascending: false })
     .order("customer_name", { ascending: true })
     .order("product_name", { ascending: true })
@@ -237,11 +182,5 @@ export async function fetchOrderItemsThisSeason(): Promise<OrderItemViewRow[]> {
 /* ---- Delete order (cascade deletes order_items) ---- */
 
 export async function deleteOrder(orderId: string): Promise<void> {
-  const sb = getSupabaseBrowserClient();
-  const { error } = await sb
-    .from("orders")
-    .delete()
-    .eq("id", orderId);
-
-  if (error) throw new Error(error.message || "Failed to delete order");
+  await writeTransaction(getSupabaseBrowserClient(), "delete_entity", { table: "orders", id: orderId });
 }

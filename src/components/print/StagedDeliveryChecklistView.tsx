@@ -11,7 +11,7 @@ export interface ChecklistRow {
   stagedDate: string;
   product: string;
   treatment: string;
-  seedSize: string | null;
+
   packageType: string;
   unitsStaged: number;
   notes: string;
@@ -90,7 +90,7 @@ export default function StagedDeliveryChecklistView({ data }: { data: ChecklistD
                   <th className={styles.colDate}>Date</th>
                   <th className={styles.colProduct}>Product</th>
                   <th className={styles.colTreatment}>Treatment</th>
-                  <th className={styles.colSize}>Size</th>
+
                   <th className={styles.colPkg}>Pkg</th>
                   <th className={styles.colUnits}>Units</th>
                   <th className={styles.colNotes}>Notes</th>
@@ -105,7 +105,7 @@ export default function StagedDeliveryChecklistView({ data }: { data: ChecklistD
                     <td className={styles.colDate}>{fmtDate(r.stagedDate)}</td>
                     <td className={styles.colProduct}>{r.product}</td>
                     <td className={styles.colTreatment}>{r.treatment}</td>
-                    <td className={styles.colSize}>{r.seedSize ?? "—"}</td>
+
                     <td className={styles.colPkg}>{fmtPackageType(r.packageType)}</td>
                     <td className={styles.colUnits}>{r.unitsStaged}</td>
                     <td className={styles.colNotes}>{r.notes}</td>
@@ -114,7 +114,7 @@ export default function StagedDeliveryChecklistView({ data }: { data: ChecklistD
               </tbody>
               <tfoot>
                 <tr className={styles.subtotalRow}>
-                  <td colSpan={6} className={styles.subtotalLabel}>
+                  <td colSpan={5} className={styles.subtotalLabel}>
                     Subtotal
                   </td>
                   <td className={styles.colUnits}>{subtotal}</td>
