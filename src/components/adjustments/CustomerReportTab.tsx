@@ -10,18 +10,11 @@ import {
   type CustomerOption,
 } from "@/services/customer.service";
 import SearchableSelect from "@/components/orders/SearchableSelect";
-import { fmtCurrency, fmtPackageType } from "@/lib/fmt";
+import { fmtCurrency, fmtPackageType, fmtDate } from "@/lib/fmt";
 import styles from "./CustomerReportTab.module.css";
 
 interface Props {
   seasons: number[];
-}
-
-function fmtDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return iso;
-  return d.toLocaleDateString("en-CA");
 }
 
 function shortId(id: string): string {
