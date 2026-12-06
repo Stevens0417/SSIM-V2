@@ -31,3 +31,6 @@ tsconfig.tsbuildinfo
 # Synthetic validation artifacts
 artifacts/seed-size-removal/
 scripts/seed-size-removal/__pycache__/
+
+# Synthetic order print/browser evidence
+artifacts/order-print/

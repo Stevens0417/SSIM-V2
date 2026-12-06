@@ -1,5 +1,6 @@
 import { writeTransaction } from "@/lib/transactions";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browserClient";
+import { orderWriteHeader, orderWriteItem } from "@/lib/order-write-payload";
 
 export interface OrderPayload {
   order_date: string;
@@ -45,7 +46,7 @@ export async function saveOrder(
   order: OrderPayload,
   items: OrderItemPayload[]
 ): Promise<string> {
-  const result = await writeTransaction(getSupabaseBrowserClient(), "save_order", { header: order, items: items.map(({ order_id, ...item }) => item) });
+  const result = await writeTransaction(getSupabaseBrowserClient(), "save_order", { header: orderWriteHeader(order), items: items.map(orderWriteItem) });
   return result.id!;
 }
 
@@ -132,7 +133,7 @@ export async function updateOrder(
   order: OrderPayload,
   items: OrderItemPayload[]
 ): Promise<void> {
-  await writeTransaction(getSupabaseBrowserClient(), "save_order", { id: orderId, header: order, items: items.map(({ order_id, ...item }) => item) });
+  await writeTransaction(getSupabaseBrowserClient(), "save_order", { id: orderId, header: orderWriteHeader(order), items: items.map(orderWriteItem) });
 }
 
 /* ---- Fetch line items from v_order_items_this_season ---- */

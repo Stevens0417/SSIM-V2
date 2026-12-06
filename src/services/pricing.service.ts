@@ -20,7 +20,7 @@ export interface PricingOption {
   product_id: string;
   product_name: string;
   crop: string;
-  chu: string | null;
+  chu: number | null;
   seed_trait: string | null;
   treatment_id: string;
   treatment_name: string;
@@ -38,7 +38,13 @@ export async function fetchPricingOptions(
     .eq("season_year", seasonYear);
 
   if (error) throw error;
-  return (data ?? []) as PricingOption[];
+  return (data ?? []).map((row) => ({ ...row, chu: normalizeChu(row.chu) })) as PricingOption[];
+}
+
+export function normalizeChu(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.trunc(number) : null;
 }
 
 export type PricingRow = Record<string, string | number | null>;

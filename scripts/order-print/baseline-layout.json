@@ -1,0 +1,94 @@
+{
+  "source_commit": "bc40a329f2022b40cc09ab95c637403a2ce4815f",
+  "fixture_sha256": "d1c926bace0724286263d74bd3340d618fc2c23f17fe1ac0019a6e30c7bc29ce",
+  "rectangles": {
+    "1": {
+      "page": {
+        "x": 0,
+        "y": 0,
+        "width": 720,
+        "height": 960
+      },
+      "items": {
+        "x": 0,
+        "y": 233.59375,
+        "width": 720,
+        "height": 316.828125
+      },
+      "header": {
+        "x": 0,
+        "y": 0,
+        "width": 720,
+        "height": 100.796875
+      },
+      "grower": {
+        "x": 0,
+        "y": 104.796875,
+        "width": 720,
+        "height": 124.796875
+      },
+      "discounts": {
+        "x": 0,
+        "y": 554.421875,
+        "width": 720,
+        "height": 177.59375
+      },
+      "comments": {
+        "x": 0,
+        "y": 736.015625,
+        "width": 720,
+        "height": 134.390625
+      },
+      "signatures": {
+        "x": 0,
+        "y": 874.40625,
+        "width": 720,
+        "height": 81.59375
+      }
+    },
+    "8": {
+      "page": {
+        "x": 0,
+        "y": 0,
+        "width": 720,
+        "height": 960
+      },
+      "items": {
+        "x": 0,
+        "y": 233.59375,
+        "width": 720,
+        "height": 316.828125
+      },
+      "header": {
+        "x": 0,
+        "y": 0,
+        "width": 720,
+        "height": 100.796875
+      },
+      "grower": {
+        "x": 0,
+        "y": 104.796875,
+        "width": 720,
+        "height": 124.796875
+      },
+      "discounts": {
+        "x": 0,
+        "y": 554.421875,
+        "width": 720,
+        "height": 177.59375
+      },
+      "comments": {
+        "x": 0,
+        "y": 736.015625,
+        "width": 720,
+        "height": 134.390625
+      },
+      "signatures": {
+        "x": 0,
+        "y": 874.40625,
+        "width": 720,
+        "height": 81.59375
+      }
+    }
+  }
+}
