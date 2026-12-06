@@ -1,4 +1,7 @@
+"use client";
+
 import styles from "./OrderPrintView.module.css";
+import { useOrderPrintRows } from "./useOrderPrintRows";
 
 function fmt(n: number): string {
   return n.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -51,9 +54,8 @@ interface Props {
   brandGrowerPct: number;
   earlyPayPct: number;
   totals: PrintTotals;
+  onLayoutReady?: (ready: boolean) => void;
 }
-
-const MAX_PRINT_ROWS = 8;
 
 export default function OrderPrintView({
   orderDate,
@@ -64,13 +66,13 @@ export default function OrderPrintView({
   brandGrowerPct,
   earlyPayPct,
   totals,
+  onLayoutReady,
 }: Props) {
-  const multiPage = items.length > MAX_PRINT_ROWS;
-  const emptyRowCount = multiPage ? 0 : Math.max(0, MAX_PRINT_ROWS - items.length);
+  const { pageRef, sectionRef, tableRef, footerRef, fill, multiPage, ready } = useOrderPrintRows(items.length, JSON.stringify(items), onLayoutReady);
   const retailTotals = items.map(it => Math.round(it.retailPricePerUnit * it.units * 100) / 100);
   const totalRetail = Math.round(retailTotals.reduce((sum, value) => sum + value, 0) * 100) / 100;
   return (
-    <div className={`${styles.page} ${multiPage ? styles.pageMulti : ""}`}>
+    <div ref={pageRef} data-print-layout-ready={ready} className={`${styles.page} ${multiPage ? styles.pageMulti : ""}`}>
       {/* ---- Header ---- */}
       <div className={styles.header}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -138,9 +140,9 @@ export default function OrderPrintView({
       </div>
 
       {/* ---- Order Items ---- */}
-      <div className={`${styles.section} ${multiPage ? styles.sectionItemsMulti : styles.sectionItems}`}>
+      <div ref={sectionRef} className={`${styles.section} ${multiPage ? styles.sectionItemsMulti : styles.sectionItems}`}>
         <div className={styles.sectionTitle}>Order Items</div>
-        <table className={styles.itemsTable}>
+        <table ref={tableRef} className={styles.itemsTable}>
           <colgroup>
             {[15, 8, 5, 8, 8, 9, 11, 10, 13, 13].map((width, i) => <col key={i} style={{ width: `${width}%` }} />)}
           </colgroup>
@@ -164,12 +166,12 @@ export default function OrderPrintView({
                 <td className={styles.numCell}>${fmt(it.finalLineTotal != null && it.units > 0 ? it.finalLineTotal / it.units : it.pricePerUnitAfterPrograms ?? 0)}</td>
               </tr>
             ))}
-            {Array.from({ length: emptyRowCount }).map((_, i) => (
-              <tr key={`empty-${i}`} className={styles.emptyRow}>
-                <td>&nbsp;</td>{Array.from({ length: 9 }, (_, col) => <td key={col} />)}
+            {Array.from({ length: fill.count }).map((_, i) => (
+              <tr key={`empty-${i}`} data-order-blank className={styles.emptyRow}>
+                {Array.from({ length: 10 }, (_, col) => <td key={col} style={fill.height == null ? undefined : { height: fill.height }} />)}
               </tr>
             ))}
-            <tr className={styles.totalRow}>
+            <tr ref={footerRef} className={styles.totalRow}>
               <td>TOTAL</td><td className={styles.numCell}>{fmt(totals.totalUnits)}</td>
               <td colSpan={6}></td><td className={styles.numCell}>${fmt(totalRetail)}</td><td></td>
             </tr>
