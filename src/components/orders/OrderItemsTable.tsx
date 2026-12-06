@@ -25,6 +25,8 @@ export interface OrderItem {
   product: string;
   treatment: string;
   packageType: "bag" | "tote";
+  /** Temporary browser form state, excluded from database DTOs and financial inputs. */
+  printSeedSize: string;
 
   units: number;
   toteBulkDiscountPerUnit: number;
@@ -50,6 +52,7 @@ export function createEmptyItem(): OrderItem {
     product: "",
     treatment: "",
     packageType: "bag",
+    printSeedSize: "",
 
     units: 0,
     toteBulkDiscountPerUnit: 0,
@@ -186,6 +189,9 @@ export default function OrderItemsTable({
         seen.set(o.product_id, { id: o.product_id, name: o.product_name });
       }
     }
+    for (const item of items) {
+      if (item.productId && !seen.has(item.productId)) seen.set(item.productId, { id: item.productId, name: item.product || "Unavailable product" });
+    }
     return Array.from(seen.values())
       .sort((a, b) => {
         const ra = productSortRank(a.name);
@@ -194,7 +200,7 @@ export default function OrderItemsTable({
         return a.name.localeCompare(b.name);
       })
       .map((p) => ({ value: p.id, label: p.name }));
-  }, [pricingOptions]);
+  }, [pricingOptions, items]);
 
   const treatmentSelectByProduct = useMemo(() => {
     const map = new Map<string, SelectOption[]>();
@@ -205,23 +211,19 @@ export default function OrderItemsTable({
         arr.push({ value: o.treatment_id, label: o.treatment_name });
       }
     }
+    for (const item of items) {
+      if (!item.productId || !item.treatmentId) continue;
+      const options = map.get(item.productId) ?? [];
+      if (!options.some(option => option.value === item.treatmentId)) options.push({ value: item.treatmentId, label: item.treatment });
+      map.set(item.productId, options);
+    }
     return map;
-  }, [pricingOptions]);
+  }, [pricingOptions, items]);
 
   const pricingLookup = useMemo(() => {
     const map = new Map<string, PricingOption>();
     for (const o of pricingOptions) {
       map.set(`${o.product_id}|${o.treatment_id}`, o);
-    }
-    return map;
-  }, [pricingOptions]);
-
-  const cropByProduct = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const o of pricingOptions) {
-      if (!map.has(o.product_id)) {
-        map.set(o.product_id, o.crop.toLowerCase());
-      }
     }
     return map;
   }, [pricingOptions]);
@@ -236,9 +238,9 @@ export default function OrderItemsTable({
 
   const handleProductChange = (idx: number, productId: string) => {
     const opt = pricingOptions.find((o) => o.product_id === productId);
-    const crop = cropByProduct.get(productId) ?? "";
     update(idx, {
       productId,
+      printSeedSize: items[idx].productId === productId ? items[idx].printSeedSize : "",
       product: opt?.product_name ?? "",
       treatmentId: "",
       treatment: "",
@@ -276,13 +278,14 @@ export default function OrderItemsTable({
 
   return (
     <>
+      <p id="order-print-size-help" className={styles.help}>Seed size is for printing only and is not saved.</p>
       <div className={styles.wrapper}>
         <table className={styles.table}>
           <colgroup>
             <col style={{ width: 150 }} />
             <col style={{ width: 120 }} />
             <col style={{ width: 52 }} />
-            <col style={{ width: 80 }} />
+            <col style={{ width: 90 }} />
             <col style={{ width: 80 }} />
             <col style={{ width: 72 }} />
             <col style={{ width: 72 }} />
@@ -296,7 +299,7 @@ export default function OrderItemsTable({
               <th className={styles.colProduct}>Product</th>
               <th className={styles.colTreatment}>Treatment</th>
               <th className={styles.colPkg}>Pkg</th>
-
+              <th className={styles.colSize}>Seed Size</th>
               <th className={styles.colNum}>Units</th>
               <th className={styles.colMoney}>Retail $/U</th>
               <th className={styles.colMoney}>Net $/U</th>
@@ -310,8 +313,6 @@ export default function OrderItemsTable({
             {items.map((item, i) => {
               const treatmentOpts =
                 treatmentSelectByProduct.get(item.productId) ?? [];
-              const isCorn = cropByProduct.get(item.productId) === "corn";
-              const errors = rowErrors[item.id] ?? {};
               return (
                 <tr key={item.id}>
                   <td>
@@ -349,6 +350,11 @@ export default function OrderItemsTable({
                     </select>
                   </td>
 
+                  <td>
+                    <label className={styles.srOnly} htmlFor={`print-size-${item.id}`}>Seed Size, line {i + 1}</label>
+                    <input id={`print-size-${item.id}`} className={styles.sizeInput} value={item.printSeedSize}
+                      aria-describedby="order-print-size-help" onChange={e => update(i, { printSeedSize: e.target.value })} />
+                  </td>
                   <td>
                     <input
                       className={styles.numInput}
@@ -412,6 +418,21 @@ export default function OrderItemsTable({
             })}
           </tbody>
         </table>
+      </div>
+
+      <div className={styles.mobileCards}>
+        {items.map((item, i) => <div key={item.id} className={styles.card}>
+          <label>Product<SearchableSelect options={productSelectOptions} value={item.productId} onChange={v => handleProductChange(i, v)} placeholder="Product…" disabled={disabled} /></label>
+          <label>Treatment<SearchableSelect options={treatmentSelectByProduct.get(item.productId) ?? []} value={item.treatmentId} onChange={v => handleTreatmentChange(i, v, item.productId)} placeholder="Treatment…" disabled={disabled || !item.productId} /></label>
+          <label htmlFor={`mobile-size-${item.id}`}>Seed Size</label>
+          <input id={`mobile-size-${item.id}`} className={styles.input} value={item.printSeedSize} aria-describedby="order-print-size-help" onChange={e => update(i, { printSeedSize: e.target.value })} />
+          <label>Package Type<select className={styles.pkgSelect} value={item.packageType} onChange={e => update(i, { packageType: e.target.value as "bag" | "tote" })}><option value="bag">Bag</option><option value="tote">Seedpak</option></select></label>
+          <label>Units<input className={styles.numInput} type="number" min={0} step={1} value={item.units || ""} onChange={e => update(i, { units: Math.max(0, Number(e.target.value) || 0) })} /></label>
+          <div>Retail $/U: ${fmt(item.retailPricePerUnit)} · Net $/U: ${fmt(item.netPricePerUnit)}</div>
+          <div>BE $/U: ${fmt(item.breakEvenPricePerUnit)} · Profit $/U: ${fmt(item.profitPerUnit)}</div>
+          <div>Line Total: ${fmt(item.lineTotalAfterAllDiscounts)}</div>
+          <button className={styles.removeBtn} disabled={items.length <= 1} onClick={() => removeRow(i)} title="Remove row">Remove line {i + 1}</button>
+        </div>)}
       </div>
 
       <button className={styles.addBtn} onClick={addRow}>

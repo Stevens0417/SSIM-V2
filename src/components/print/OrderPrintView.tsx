@@ -1,7 +1,7 @@
 import styles from "./OrderPrintView.module.css";
 
 function fmt(n: number): string {
-  return n.toFixed(2);
+  return n.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 export interface PrintItem {
@@ -11,8 +11,14 @@ export interface PrintItem {
   packageType: string;
   treatment: string;
   retailPricePerUnit: number;
-  pricePerUnitAfterPrograms: number;
-  lineTotal: number;
+  pricePerUnitAfterPrograms?: number;
+  /** Legacy net field is accepted but never used as gross retail. */
+  lineTotal?: number;
+  retailLineTotal?: number;
+  finalLineTotal?: number;
+  chu?: number | null;
+  seedTrait?: string | null;
+  printSeedSize?: string;
 }
 
 export interface PrintTotals {
@@ -59,9 +65,10 @@ export default function OrderPrintView({
   earlyPayPct,
   totals,
 }: Props) {
-  const EXTRA_FILLER = 5;
   const multiPage = items.length > MAX_PRINT_ROWS;
-  const emptyRowCount = multiPage ? 0 : Math.max(0, MAX_PRINT_ROWS - items.length) + EXTRA_FILLER;
+  const emptyRowCount = multiPage ? 0 : Math.max(0, MAX_PRINT_ROWS - items.length);
+  const retailTotals = items.map(it => Math.round(it.retailPricePerUnit * it.units * 100) / 100);
+  const totalRetail = Math.round(retailTotals.reduce((sum, value) => sum + value, 0) * 100) / 100;
   return (
     <div className={`${styles.page} ${multiPage ? styles.pageMulti : ""}`}>
       {/* ---- Header ---- */}
@@ -134,48 +141,37 @@ export default function OrderPrintView({
       <div className={`${styles.section} ${multiPage ? styles.sectionItemsMulti : styles.sectionItems}`}>
         <div className={styles.sectionTitle}>Order Items</div>
         <table className={styles.itemsTable}>
+          <colgroup>
+            {[15, 8, 5, 8, 8, 9, 11, 10, 13, 13].map((width, i) => <col key={i} style={{ width: `${width}%` }} />)}
+          </colgroup>
           <thead>
             <tr>
-              <th className={styles.colProduct}>Product</th>
-              <th className={styles.colQty} style={{ textAlign: "right" }}>Qty</th>
-
-              <th className={styles.colPkg}>Package Type</th>
-              <th className={styles.colTreatment}>Treatment</th>
-              <th className={styles.colRetail} style={{ textAlign: "right" }}>Retail $/U</th>
-              <th className={styles.colNet} style={{ textAlign: "right" }}>Price/U After Programs</th>
-              <th className={styles.colTotal} style={{ textAlign: "right" }}>Total Price</th>
+              <th>Product</th><th className={styles.numCell}>Quantity</th><th className={styles.numCell}>CHU</th>
+              <th>Seed Size</th><th>Package Type</th><th>Seed Treat.</th><th>Seed Trait</th>
+              <th className={styles.numCell}>Price</th><th className={styles.numCell}>Total Price</th>
+              <th className={styles.numCell}>Price/Unit After All Programs</th>
             </tr>
           </thead>
           <tbody>
             {items.map((it, i) => (
               <tr key={i}>
-                <td>{it.product}</td>
-                <td className={styles.numCell}>{it.units}</td>
-
-                <td>{it.packageType}</td>
-                <td>{it.treatment}</td>
+                <td>{it.product}</td><td className={styles.numCell}>{fmt(it.units)}</td>
+                <td className={styles.numCell}>{it.chu == null || !Number.isFinite(Number(it.chu)) ? "" : Number(it.chu).toLocaleString("en-CA", { maximumFractionDigits: 0 })}</td>
+                <td>{it.printSeedSize ?? ""}</td><td>{it.packageType.toLowerCase() === "tote" ? "Seedpak" : it.packageType.toLowerCase() === "bag" ? "Bag" : it.packageType}</td>
+                <td>{it.treatment}</td><td>{it.seedTrait ?? ""}</td>
                 <td className={styles.numCell}>${fmt(it.retailPricePerUnit)}</td>
-                <td className={styles.numCell}>${fmt(it.pricePerUnitAfterPrograms)}</td>
-                <td className={styles.numCell}>${fmt(it.lineTotal)}</td>
+                <td className={styles.numCell}>${fmt(retailTotals[i])}</td>
+                <td className={styles.numCell}>${fmt(it.finalLineTotal != null && it.units > 0 ? it.finalLineTotal / it.units : it.pricePerUnitAfterPrograms ?? 0)}</td>
               </tr>
             ))}
             {Array.from({ length: emptyRowCount }).map((_, i) => (
               <tr key={`empty-${i}`} className={styles.emptyRow}>
-                <td>&nbsp;</td>
-                <td />
-                <td />
-                <td />
-                <td />
-                <td />
-                <td />
+                <td>&nbsp;</td>{Array.from({ length: 9 }, (_, col) => <td key={col} />)}
               </tr>
             ))}
             <tr className={styles.totalRow}>
-              <td>TOTAL</td>
-              <td className={styles.numCell}>{totals.totalUnits}</td>
-              <td colSpan={3}></td>
-              <td></td>
-              <td className={styles.numCell}>${fmt(totals.totalAfterAllDiscounts)}</td>
+              <td>TOTAL</td><td className={styles.numCell}>{fmt(totals.totalUnits)}</td>
+              <td colSpan={6}></td><td className={styles.numCell}>${fmt(totalRetail)}</td><td></td>
             </tr>
           </tbody>
         </table>

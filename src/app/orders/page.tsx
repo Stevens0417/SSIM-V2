@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import OrderItemsTable, {
   type OrderItem,
   type RowErrors,
@@ -36,6 +36,8 @@ import {
   type PrintCustomer,
 } from "@/components/print/OrderPrintView";
 import styles from "./orders.module.css";
+import { buildOrderPrintItems } from "@/lib/order-print";
+import { fetchProductPrintMetadata, type ProductPrintMetadata } from "@/services/products.service";
 
 function todayISO(): string {
   const d = new Date();
@@ -152,6 +154,26 @@ export default function OrdersPage() {
 
   // Items state
   const [items, setItems] = useState<OrderItem[]>([createEmptyItem()]);
+  const editRequest = useRef(0);
+  const [loadingOrder, setLoadingOrder] = useState(false);
+  const missingProductKey = [...new Set(items.map(i => i.productId).filter(id => id && !pricingOptions.some(p => p.product_id === id)))].sort().join(",");
+  const metadataKey = `${seasonYear}:${missingProductKey}`;
+  const [catalog, setCatalog] = useState<{ key: string; products: ProductPrintMetadata[]; error: string | null; loading: boolean }>({ key: "", products: [], error: null, loading: false });
+  const [metadataRetry, setMetadataRetry] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    const key = `${seasonYear}:${missingProductKey}`;
+    setCatalog({ key, products: [], error: null, loading: !!missingProductKey });
+    if (missingProductKey) {
+      fetchProductPrintMetadata(missingProductKey.split(",")).then(products => {
+        if (!cancelled) setCatalog({ key, products, error: null, loading: false });
+      }).catch(error => {
+        if (!cancelled) setCatalog({ key, products: [], error: error instanceof Error ? error.message : "Unable to load print metadata", loading: false });
+      });
+    }
+    return () => { cancelled = true; };
+  }, [missingProductKey, seasonYear, metadataRetry]);
+  const metadataReady = !missingProductKey || (catalog.key === metadataKey && !catalog.loading && !catalog.error);
 
   // Recalc wiring: items change from table
   const handleItemsChange = (newItems: OrderItem[]) => {
@@ -254,6 +276,8 @@ export default function OrdersPage() {
 
   // Reset form
   const clearForm = () => {
+    editRequest.current += 1;
+    setLoadingOrder(false);
     setEditingOrderId(null);
     setSelectedCustomerId(null);
     setShowCustomerPanel(false);
@@ -269,8 +293,11 @@ export default function OrdersPage() {
 
   // Load order for editing
   const handleEditOrder = async (orderId: string) => {
+    const request = ++editRequest.current;
+    setLoadingOrder(true);
     try {
       const order = await fetchOrderWithItems(orderId);
+      if (request !== editRequest.current) return;
       setEditingOrderId(orderId);
       setSelectedCustomerId(order.customer_id);
       setOrderDate(order.order_date);
@@ -296,9 +323,10 @@ export default function OrdersPage() {
           },
           productId: dbItem.product_id,
           treatmentId: dbItem.treatment_id,
-          product: opt?.product_name ?? "",
-          treatment: opt?.treatment_name ?? "",
+          product: opt?.product_name ?? ordersList.find(row => row.order_item_id === dbItem.id)?.product_name ?? "",
+          treatment: opt?.treatment_name ?? ordersList.find(row => row.order_item_id === dbItem.id)?.treatment_name ?? "",
           packageType: dbItem.package_type as "bag" | "tote",
+          printSeedSize: "",
 
           units: dbItem.units,
           toteBulkDiscountPerUnit: dbItem.tote_bulk_discount_per_unit,
@@ -321,9 +349,12 @@ export default function OrdersPage() {
       setSaveError(null);
       setSaveSuccess(false);
     } catch (err) {
+      if (request !== editRequest.current) return;
       setOrdersError(
         err instanceof Error ? err.message : "Failed to load order for editing"
       );
+    } finally {
+      if (request === editRequest.current) setLoadingOrder(false);
     }
   };
 
@@ -356,7 +387,7 @@ export default function OrdersPage() {
     (it) => it.productId && it.treatmentId && it.units > 0
   );
   const canSave =
-    !!selectedCustomerId && !!orderDate && validLines.length > 0 && !saving;
+    !!selectedCustomerId && !!orderDate && validLines.length > 0 && !saving && !loadingOrder;
 
   const handleSaveOrder = async () => {
     if (!canSave || !selectedCustomerId) return;
@@ -429,7 +460,7 @@ export default function OrdersPage() {
   // Print
   const [printError, setPrintError] = useState<string | null>(null);
   const canPrint =
-    !!selectedCustomerId && validLines.length > 0;
+    !!selectedCustomerId && validLines.length > 0 && metadataReady && !loadingOrder;
 
   const selectedCustomer = useMemo(
     () => customers.find((c) => c.id === selectedCustomerId) ?? null,
@@ -453,23 +484,16 @@ export default function OrdersPage() {
   }, [selectedCustomer]);
 
   const printItems: PrintItem[] = useMemo(
-    () =>
-      validLines.map((it) => ({
-        product: it.product,
-        units: it.units,
-
-        packageType: it.packageType,
-        treatment: it.treatment,
-        retailPricePerUnit: it.retailPricePerUnit,
-        pricePerUnitAfterPrograms:
-          it.units > 0 ? round2(it.lineTotalAfterAllDiscounts / it.units) : 0,
-        lineTotal: it.lineTotalAfterAllDiscounts,
-      })),
-    [validLines]
+    () => buildOrderPrintItems(validLines, pricingOptions, catalog.key === metadataKey ? catalog.products : []),
+    [validLines, pricingOptions, catalog, metadataKey]
   );
 
   const handlePrint = () => {
     setPrintError(null);
+    if (!metadataReady || loadingOrder) {
+      setPrintError("Wait for product print metadata to finish loading.");
+      return;
+    }
     if (!selectedCustomerId) {
       setPrintError("Select a customer before printing.");
       return;
@@ -736,6 +760,8 @@ export default function OrdersPage() {
           {/* ---- Actions ---- */}
           {saveError && <div className={styles.error}>{saveError}</div>}
           {printError && <div className={styles.error}>{printError}</div>}
+          {missingProductKey && !metadataReady && !catalog.error && <p>Loading product print metadata…</p>}
+          {catalog.key === metadataKey && catalog.error && <div className={styles.error}>{catalog.error} <button onClick={() => setMetadataRetry(n => n + 1)}>Retry print metadata</button></div>}
           {saveSuccess && (
             <div className={styles.success}>
               Order {editingOrderId ? "updated" : "saved"} successfully.

@@ -32,7 +32,8 @@ async function choose(page, placeholder, value) {
     for (const route of routes) {
       await page.goto(base + route);
       await page.waitForLoadState('networkidle');
-      assert.doesNotMatch(await page.locator('body').innerText(), /seed\s*size/i, `${route} at ${width}`);
+      if (route === '/orders') assert.match(await page.locator('body').innerText(), /Seed size is for printing only and is not saved\./);
+      else assert.doesNotMatch(await page.locator('body').innerText(), /seed\s*size/i, `${route} at ${width}`);
       assert.equal(await page.locator('select option[value=AR],select option[value=AR2],select option[value=AF2],select option[value=P26]').count(), 0);
       if (['/orders', '/bayer-shipments', '/on-hand-inventory'].includes(route)) {
         await page.screenshot({ path: path.join(artifacts, route.slice(1) + '-' + width + '.png'), fullPage: true });
@@ -49,7 +50,7 @@ async function choose(page, placeholder, value) {
   await page.locator('tbody input[type=number]').first().fill('3');
   await page.getByRole('button', { name: 'Save Order', exact: true }).click();
   await page.getByText(/Order (?:updated|saved) successfully/i).waitFor().catch(async error=>{console.error(await page.locator('body').innerText());throw error;});
-  assert.doesNotMatch(await page.locator('body').innerText(), /seed\s*size/i);
+  assert.match(await page.locator('body').innerText(), /Seed size is for printing only and is not saved\./);
   await page.screenshot({ path: path.join(artifacts, 'saved-corn-order.png'), fullPage: true });
   // Save an actual corn delivery through the browser; DB allocation is exercised.
   await page.goto(base + '/deliveries');

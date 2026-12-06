@@ -49,10 +49,12 @@ describe("size-free manual entry and print contracts", () => {
     ["replant", ReplantItemsTable, createEmptyReplantItem],
     ["receipt", ShipmentItemsTable, createEmptyShipmentItem],
   ] as const) {
-    it(`${name} corn form has product/treatment/package/quantity without size controls`, () => {
+    it(`${name} corn form retains its ${name === "order" ? "optional print-only size" : "size-free"} entry contract`, () => {
       const row = { ...factory(), productId: "p", treatmentId: "t", product: "Synthetic Corn", treatment: "TREAT", units: 17 };
       const html = renderToStaticMarkup(React.createElement(component as React.ComponentType<any>, { items: [row], onChange: vi.fn(), pricingOptions: pricing, packagingProducts: [], noTreatmentId: null }));
-      expect(html).not.toMatch(/seed.?size|value="(?:AR|AR2|AF|AF2|P26)"/i);
+      if (name === "order") expect(html).toContain("Seed size is for printing only and is not saved.");
+      else expect(html).not.toMatch(/seed.?size/i);
+      expect(html).not.toMatch(/value="(?:AR|AR2|AF|AF2|P26)"/i);
       expect(html).toContain("Synthetic Corn");
       expect(html).toContain("Seedpak");
       checkTableShape(html);
@@ -68,9 +70,10 @@ describe("size-free manual entry and print contracts", () => {
     ["inventory", InventoryPrintView, { printDate: "2026-12-01", rows: [{ product_id: "p", treatment_id: "t", product_name: "Synthetic Corn", treatment_name: "TREAT", crop: "corn", package_type: "tote", units_on_hand: 117, units_staged: 17, available_units: 100, seed_size: "LEGACY_VALUE" }] }],
     ["checklist", StagedDeliveryChecklistView, { data: { printDate: "2026-12-01", seasonYear: 2027, totalDeliveries: 1, totalUnits: 17, rows: [{ customerId: "c", customerName: "Synthetic Customer", farmName: "", stagedDeliveryId: "s", stagedDate: "2026-12-01", product: item.product, treatment: item.treatment, packageType: "tote", unitsStaged: 17, notes: "", seedSize: "LEGACY_VALUE" }] } }],
   ] as const) {
-    it(`${name} printing tolerates legacy JSON, omits size, and preserves aligned columns`, () => {
+    it(`${name} printing tolerates legacy JSON, ignores archived sizes, and preserves aligned columns`, () => {
       const html = renderToStaticMarkup(React.createElement(component as React.ComponentType<any>, props));
-      expect(html).not.toMatch(/seed.?size|LEGACY_VALUE/i);
+      expect(html).not.toMatch(/LEGACY_VALUE/i);
+      if (name !== "order") expect(html).not.toMatch(/seed.?size/i);
       expect(html).toContain("Synthetic Corn");
       expect(html).toContain("17");
       checkTableShape(html);
