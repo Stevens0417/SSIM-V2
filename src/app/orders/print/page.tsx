@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import OrderPrintView, {
   type PrintItem,
@@ -23,6 +23,8 @@ interface PrintData {
 export default function OrderPrintPage() {
   const router = useRouter();
   const [data, setData] = useState<PrintData | null>(null);
+  const [layoutReady, setLayoutReady] = useState(false);
+  const autoPrinted = useRef(false);
 
   useEffect(() => {
     const raw = sessionStorage.getItem("ssim-print-data");
@@ -38,11 +40,14 @@ export default function OrderPrintPage() {
   const valid = data && data.items.length > 0 && data.customer.name;
 
   useEffect(() => {
-    if (valid) {
-      const timer = setTimeout(() => window.print(), 400);
+    if (valid && layoutReady && !autoPrinted.current) {
+      const timer = setTimeout(() => {
+        autoPrinted.current = true;
+        window.print();
+      }, 400);
       return () => clearTimeout(timer);
     }
-  }, [valid]);
+  }, [valid, layoutReady]);
 
   if (!data) {
     return (
@@ -63,7 +68,7 @@ export default function OrderPrintPage() {
         <button className={styles.backBtn} onClick={() => router.back()}>
           ← Back to Order
         </button>
-        <button className={styles.printBtn} onClick={() => window.print()}>
+        <button className={styles.printBtn} disabled={!layoutReady} onClick={() => { autoPrinted.current = true; window.print(); }}>
           Print
         </button>
       </div>
@@ -76,6 +81,7 @@ export default function OrderPrintPage() {
         brandGrowerPct={data.brandGrowerPct}
         earlyPayPct={data.earlyPayPct}
         totals={data.totals}
+        onLayoutReady={setLayoutReady}
       />
     </div>
   );

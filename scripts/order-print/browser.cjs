@@ -20,6 +20,8 @@ const pricing=[{season_year:2027,product_id:p1,product_name:'DKC 100-01',crop:'c
 const saved={id:iid,order_id:o1,product_id:p3,treatment_id:t1,package_type:'bag',units:500,retail_price_per_unit:433,tote_bulk_discount_per_unit:0,line_subtotal_before_discounts:216500,brand_grower_discount_amount:21650,tote_bulk_discount_amount:0,line_total_after_discounts_before_early_pay:194850,early_pay_discount_amount:15566.35,line_total_after_all_discounts:179283.65,break_even_price_per_unit:300,profit_per_unit:89.7,total_profit:44850};
 const rows=[{...saved,order_item_id:iid,order_date:'2026-12-05',customer_id:cid,customer_name:customer.customer_name,product_name:'Historical Soybean',treatment_name:'Saved Treatment',notes:'Historical fixture',brand_grower_pct:10,early_pay_pct:8,line_total_profit:44850},{...saved,order_item_id:'00000000-0000-4000-8000-000000000042',order_id:o2,product_id:p1,product_name:'DKC 100-01',customer_name:customer.customer_name,order_date:'2026-12-05',treatment_name:'FUNGICIDE',notes:'Current fixture',brand_grower_pct:10,early_pay_pct:8,line_total_profit:44850}];
 const writes=[],metadataRequests=[];
+let releaseLogo, firstPrint=true;
+const logoGate=new Promise(resolve=>{releaseLogo=resolve});
 let metadataDelay=0,metadataFail=false;
 const server=http.createServer(async(req,res)=>{
  res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Headers','*');res.setHeader('Access-Control-Allow-Methods','GET,POST,OPTIONS');res.setHeader('Content-Type','application/json');
@@ -44,14 +46,55 @@ const server=http.createServer(async(req,res)=>{
  res.end(JSON.stringify(data));
 });
 async function choose(page,placeholder,text){const inputs=await page.getByPlaceholder(placeholder,{exact:true}).filter({visible:true}).all();let target=inputs[0];for(const input of inputs)if(!(await input.inputValue()))target=input;await target.fill(text);await page.getByText(text,{exact:true}).filter({visible:true}).last().click();}
-async function print(page){const popupPromise=page.waitForEvent('popup');await page.getByRole('button',{name:'Print',exact:true}).click();const popup=await popupPromise;await popup.waitForSelector('table');await popup.waitForFunction(()=>window.__printCalls===1);await popup.getByRole('button',{name:'Print',exact:true}).click();assert.equal(await popup.evaluate(()=>window.__printCalls),2);return popup;}
+async function print(page){
+ const popupPromise=page.waitForEvent('popup');
+ await page.getByRole('button',{name:'Print',exact:true}).click();
+ const popup=await popupPromise;
+ await popup.waitForSelector('table');
+ if(firstPrint){
+  await popup.evaluate(async()=>{
+   const font=new FontFace('PrintReadinessProbe','url(/__print-readiness-font.ttf)');
+   document.fonts.add(font);
+   void document.fonts.load('9px PrintReadinessProbe');
+   await font.load();
+  });
+  await popup.waitForTimeout(450); // The old automatic timer must not print while the logo is held.
+  assert.equal(await popup.evaluate(()=>window.__printCalls),0);
+  assert(await popup.getByRole('button',{name:'Print',exact:true}).isDisabled());
+  firstPrint=false;releaseLogo();
+ }
+ await popup.waitForSelector('[data-print-layout-ready="true"]');
+ await popup.waitForFunction(()=>window.__printCalls===1);
+ await popup.getByRole('button',{name:'Print',exact:true}).click();
+ assert.equal(await popup.evaluate(()=>window.__printCalls),2);
+ for(const snapshot of await popup.evaluate(()=>window.__printSnapshots)){
+  assert(snapshot.ready && snapshot.imagesReady && snapshot.fontsReady,'Both print paths must wait for layout, fonts and images');
+  assert(snapshot.gap>=0 && snapshot.gap<=2,'Both print paths use the settled grid');
+ }
+ return popup;
+}
 async function edit(page,product){await page.getByRole('button',{name:'This Season Order Items',exact:true}).click();await page.getByRole('row').filter({hasText:product}).getByRole('button',{name:'Edit',exact:true}).click();await page.getByRole('heading',{name:'Edit Order',exact:true}).waitFor();}
 (async()=>{
  await new Promise(resolve=>server.listen(55435,'127.0.0.1',resolve));
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
  const context=await browser.newContext({viewport:{width:1440,height:1000}});
  await context.route('**/*',route=>{const u=new URL(route.request().url());return ['127.0.0.1','localhost'].includes(u.hostname)?route.continue():route.abort();});
- await context.addInitScript(()=>{window.__printCalls=0;window.print=()=>{window.__printCalls++};});
+ await context.route('**/assets/logos/dekalb.png',async route=>{await logoGate;await route.continue()});
+ await context.route('**/__print-readiness-font.ttf',async route=>{
+  await new Promise(resolve=>setTimeout(resolve,80));
+  await route.fulfill({contentType:'font/ttf',body:fs.readFileSync('/usr/share/fonts/truetype/open-sans/OpenSans-Regular.ttf')});
+ });
+ await context.addInitScript(()=>{
+  window.__printCalls=0;window.__printSnapshots=[];
+  window.print=()=>{
+   window.dispatchEvent(new Event('beforeprint'));
+   const page=document.querySelector('[data-print-layout-ready]');
+   const footer=document.querySelector('tbody tr:last-child').getBoundingClientRect();
+   const section=document.querySelector('table').parentElement.getBoundingClientRect();
+   window.__printSnapshots.push({ready:page.dataset.printLayoutReady==='true',imagesReady:[...page.querySelectorAll('img')].every(img=>img.complete&&img.naturalWidth>0),fontsReady:document.fonts.status==='loaded',gap:section.bottom-footer.bottom});
+   window.__printCalls++;
+  };
+ });
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto(base+'/auth?redirectTo=/orders');await page.getByLabel('Email',{exact:true}).fill(user.email);await page.getByLabel('Password',{exact:true}).fill('Synthetic-only-123!');await page.locator('button[type=submit]').click();await page.waitForURL(base+'/orders');
  await choose(page,'Search customers…',customer.customer_name);await choose(page,'Product…','DKC 100-01');await choose(page,'Treatment…','FUNGICIDE');await page.locator('tbody input[type=number]').fill('500');

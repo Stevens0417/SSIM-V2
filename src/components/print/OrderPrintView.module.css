@@ -229,8 +229,10 @@
   -webkit-print-color-adjust: exact;
 }
 
-.emptyRow td {
+.itemsTable .emptyRow td {
   height: 18px;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .sectionDiscounts {
