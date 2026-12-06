@@ -183,6 +183,11 @@
   -webkit-print-color-adjust: exact;
 }
 
+.itemsTable thead th,
+.itemsTable thead th.numCell {
+  text-align: center !important;
+}
+
 .itemsTable tbody td {
   padding: 2px 3px;
   border: 1px solid #bbb;
