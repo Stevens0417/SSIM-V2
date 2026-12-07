@@ -1,6 +1,8 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useAuth } from "@/components/auth/AuthProvider";
+import { REQUIRED_CUSTOMER_FIELDS, validateCustomer, type CustomerFieldErrors } from "@/lib/customer-input";
 import {
   fetchCustomers,
   insertCustomer,
@@ -35,6 +37,25 @@ const emptyForm = (): FormState => ({
 });
 
 export default function CustomersPage() {
+  const { user, loading } = useAuth();
+  if (loading || !user) return null;
+  return <AccountCustomers key={user.id} />;
+}
+
+const FORM_FIELDS: { key: keyof FormState; label: string }[] = [
+  { key: "customer_name", label: "Customer Name" },
+  { key: "farm_name", label: "Farm Name" },
+  { key: "tsa_number", label: "TSA Number" },
+  { key: "phone_number", label: "Phone" },
+  { key: "address", label: "Address" },
+  { key: "city", label: "City" },
+  { key: "province", label: "Province" },
+  { key: "postal_code", label: "Postal Code" },
+];
+
+function AccountCustomers() {
+  const active = useRef(false);
+  const loadSequence = useRef(0);
   const [customers, setCustomers] = useState<CustomerOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -43,27 +64,31 @@ export default function CustomersPage() {
   const [formMode, setFormMode] = useState<FormMode>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm());
-  const [nameError, setNameError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<CustomerFieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  const loadCustomers = async () => {
+  const loadCustomers = useCallback(async () => {
+    const sequence = ++loadSequence.current;
+    const current = () => active.current && sequence === loadSequence.current;
     setLoading(true);
     setLoadError(null);
     try {
       const data = await fetchCustomers();
-      setCustomers(data);
+      if (current()) setCustomers(data);
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : "Failed to load customers");
+      if (current()) setLoadError(err instanceof Error ? err.message : "Failed to load customers");
     } finally {
-      setLoading(false);
+      if (current()) setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadCustomers();
-  }, []);
+    active.current = true;
+    void loadCustomers();
+    return () => { active.current = false; };
+  }, [loadCustomers]);
 
   const filtered = useMemo(() => {
     if (!searchTerm.trim()) return customers;
@@ -79,7 +104,7 @@ export default function CustomersPage() {
 
   const openAdd = () => {
     setForm(emptyForm());
-    setNameError(null);
+    setFieldErrors({});
     setFormError(null);
     setEditingId(null);
     setFormMode("add");
@@ -97,7 +122,7 @@ export default function CustomersPage() {
       postal_code: customer.postal_code ?? "",
       tsa_number: customer.tsa_number ?? "",
     });
-    setNameError(null);
+    setFieldErrors({});
     setFormError(null);
     setEditingId(customer.id);
     setFormMode("edit");
@@ -108,59 +133,41 @@ export default function CustomersPage() {
     setFormMode(null);
     setEditingId(null);
     setForm(emptyForm());
-    setNameError(null);
+    setFieldErrors({});
     setFormError(null);
   };
 
   const handleSave = async () => {
     if (isSaving) return;
 
-    setNameError(null);
     setFormError(null);
-
-    if (!form.customer_name.trim()) {
-      setNameError("Customer name is required");
-      return;
-    }
+    const errors = validateCustomer(form);
+    setFieldErrors(errors);
+    if (Object.keys(errors).length) return;
 
     setIsSaving(true);
     try {
       if (formMode === "add") {
-        await insertCustomer({
-          customer_name: form.customer_name,
-          farm_name: form.farm_name || undefined,
-          phone_number: form.phone_number || undefined,
-          address: form.address || undefined,
-          city: form.city || undefined,
-          province: form.province || undefined,
-          postal_code: form.postal_code || undefined,
-          tsa_number: form.tsa_number || undefined,
-        });
+        await insertCustomer(form);
+        if (!active.current) return;
         setSuccessMsg(`Customer "${form.customer_name.trim()}" added.`);
       } else if (formMode === "edit" && editingId) {
-        await updateCustomer(editingId, {
-          customer_name: form.customer_name,
-          farm_name: form.farm_name || undefined,
-          phone_number: form.phone_number || undefined,
-          address: form.address || undefined,
-          city: form.city || undefined,
-          province: form.province || undefined,
-          postal_code: form.postal_code || undefined,
-          tsa_number: form.tsa_number || undefined,
-        });
+        await updateCustomer(editingId, form);
+        if (!active.current) return;
         setSuccessMsg(`Customer "${form.customer_name.trim()}" updated.`);
       }
       cancelForm();
       await loadCustomers();
     } catch (err) {
+      if (!active.current) return;
       const msg = err instanceof Error ? err.message : "Failed to save customer";
       if (msg.toLowerCase().includes("already exists")) {
-        setNameError(msg);
+        setFieldErrors({ customer_name: msg });
       } else {
         setFormError(msg);
       }
     } finally {
-      setIsSaving(false);
+      if (active.current) setIsSaving(false);
     }
   };
 
@@ -175,16 +182,17 @@ export default function CustomersPage() {
     setSuccessMsg(null);
     try {
       await deleteCustomer(customer.id);
+      if (!active.current) return;
       setSuccessMsg(`Customer "${customer.customer_name}" deleted.`);
       setCustomers((prev) => prev.filter((c) => c.id !== customer.id));
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : "Failed to delete customer");
+      if (active.current) setLoadError(err instanceof Error ? err.message : "Failed to delete customer");
     }
   };
 
   const handleFieldChange = (field: keyof FormState, value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }));
-    if (field === "customer_name" && nameError) setNameError(null);
+    setFieldErrors((prev) => ({ ...prev, [field]: undefined }));
     setFormError(null);
   };
 
@@ -203,90 +211,28 @@ export default function CustomersPage() {
           </div>
           {formError && <div className={styles.error}>{formError}</div>}
           <div className={styles.formGrid}>
-            <div className={styles.fieldFull}>
-              <label className={styles.label}>Customer Name *</label>
-              <input
-                className={`${styles.input} ${nameError ? styles.inputError : ""}`}
-                type="text"
-                value={form.customer_name}
-                onChange={(e) => handleFieldChange("customer_name", e.target.value)}
-                placeholder="Customer name"
-                autoFocus
-              />
-              {nameError && (
-                <span className={styles.fieldErrorText}>{nameError}</span>
-              )}
-            </div>
-            <div className={styles.field}>
-              <label className={styles.label}>Farm Name</label>
-              <input
-                className={styles.input}
-                type="text"
-                value={form.farm_name}
-                onChange={(e) => handleFieldChange("farm_name", e.target.value)}
-                placeholder="Optional"
-              />
-            </div>
-            <div className={styles.field}>
-              <label className={styles.label}>TSA Number</label>
-              <input
-                className={styles.input}
-                type="text"
-                value={form.tsa_number}
-                onChange={(e) => handleFieldChange("tsa_number", e.target.value)}
-                placeholder="Optional"
-              />
-            </div>
-            <div className={styles.field}>
-              <label className={styles.label}>Phone</label>
-              <input
-                className={styles.input}
-                type="text"
-                value={form.phone_number}
-                onChange={(e) => handleFieldChange("phone_number", e.target.value)}
-                placeholder="Optional"
-              />
-            </div>
-            <div className={styles.field}>
-              <label className={styles.label}>Address</label>
-              <input
-                className={styles.input}
-                type="text"
-                value={form.address}
-                onChange={(e) => handleFieldChange("address", e.target.value)}
-                placeholder="Optional"
-              />
-            </div>
-            <div className={styles.field}>
-              <label className={styles.label}>City</label>
-              <input
-                className={styles.input}
-                type="text"
-                value={form.city}
-                onChange={(e) => handleFieldChange("city", e.target.value)}
-                placeholder="Optional"
-              />
-            </div>
-            <div className={styles.field}>
-              <label className={styles.label}>Province</label>
-              <input
-                className={styles.input}
-                type="text"
-                value={form.province}
-                onChange={(e) => handleFieldChange("province", e.target.value)}
-                placeholder="Optional"
-              />
-            </div>
-            <div className={styles.field}>
-              <label className={styles.label}>Postal Code</label>
-              <input
-                className={styles.input}
-                type="text"
-                value={form.postal_code}
-                onChange={(e) => handleFieldChange("postal_code", e.target.value)}
-                placeholder="Optional"
-              />
-            </div>
+            {FORM_FIELDS.map(({ key, label }) => {
+              const required = key in REQUIRED_CUSTOMER_FIELDS;
+              const error = fieldErrors[key];
+              return (
+                <div key={key} className={key === "customer_name" ? styles.fieldFull : styles.field}>
+                  <label className={styles.label} htmlFor={`customer-${key}`}>{label}{required ? " *" : ""}</label>
+                  <input
+                    id={`customer-${key}`}
+                    className={`${styles.input} ${error ? styles.inputError : ""}`}
+                    type="text"
+                    value={form[key]}
+                    onChange={(e) => handleFieldChange(key, e.target.value)}
+                    placeholder={required ? label : "Optional"}
+                    required={required}
+                    aria-invalid={!!error}
+                    aria-describedby={error ? `customer-${key}-error` : undefined}
+                    autoFocus={key === "customer_name"}
+                  />
+                  {error && <span id={`customer-${key}-error`} className={styles.fieldErrorText}>{error}</span>}
+                </div>
+              );
+            })}
           </div>
           <div className={styles.formActions}>
             <button

@@ -2,7 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
-      "codex/order-print-display-fields": false
+      "codex/order-print-display-fields": false,
+      "codex/customers-account-access": false
     }
   }
 }

@@ -31,7 +31,8 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       <div className="no-print">
         <Sidebar />
       </div>
-      <main className={styles.main}>{children}</main>
+      {/* Account changes must discard customer lists, selectors, forms and reports together. */}
+      <main key={user.id} className={styles.main}>{children}</main>
     </div>
   );
 }

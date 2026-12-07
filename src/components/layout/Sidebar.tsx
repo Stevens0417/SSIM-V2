@@ -35,7 +35,7 @@ const NAV_SECTIONS = [
     ],
   },
   {
-    label: "Admin",
+    label: "Account",
     items: [
       { href: "/customers", label: "Customers" },
     ],
