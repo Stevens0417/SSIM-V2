@@ -34,3 +34,5 @@ scripts/seed-size-removal/__pycache__/
 
 # Synthetic order print/browser evidence
 artifacts/order-print/
+artifacts/customers-account-access/
+scripts/customers/__pycache__/
