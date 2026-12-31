@@ -15,6 +15,7 @@ interface Props {
   onChange: (value: string) => void;
   placeholder?: string;
   disabled?: boolean;
+  retainFocusOnSelect?: boolean;
 }
 
 interface DropdownPos {
@@ -29,6 +30,7 @@ export default function SearchableSelect({
   onChange,
   placeholder = "Select…",
   disabled = false,
+  retainFocusOnSelect = false,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -92,8 +94,17 @@ export default function SearchableSelect({
   // Scroll highlighted item into view
   useEffect(() => {
     if (!open || !listRef.current) return;
-    const el = listRef.current.children[highlightIdx] as HTMLElement | undefined;
-    el?.scrollIntoView({ block: "nearest" });
+    const list = listRef.current;
+    const el = list.children[highlightIdx] as HTMLElement | undefined;
+    if (!el) return;
+    // Scroll only the option list. scrollIntoView also scrolls page ancestors,
+    // which can jump a long shipment form when a portalled menu opens.
+    const top = el.offsetTop;
+    const bottom = top + el.offsetHeight;
+    if (top < list.scrollTop) list.scrollTop = top;
+    else if (bottom > list.scrollTop + list.clientHeight) {
+      list.scrollTop = bottom - list.clientHeight;
+    }
   }, [highlightIdx, open]);
 
   const select = useCallback(
@@ -101,9 +112,9 @@ export default function SearchableSelect({
       onChange(val);
       setOpen(false);
       setQuery("");
-      inputRef.current?.blur();
+      if (!retainFocusOnSelect) inputRef.current?.blur();
     },
-    [onChange]
+    [onChange, retainFocusOnSelect]
   );
 
   const handleFocus = () => {
@@ -141,7 +152,7 @@ export default function SearchableSelect({
         e.preventDefault();
         setOpen(false);
         setQuery("");
-        inputRef.current?.blur();
+        if (!retainFocusOnSelect) inputRef.current?.blur();
         break;
     }
   };
@@ -198,6 +209,10 @@ export default function SearchableSelect({
         disabled={disabled}
         title={selectedLabel || undefined}
         onFocus={handleFocus}
+        onBlur={() => {
+          setOpen(false);
+          setQuery("");
+        }}
         onChange={(e) => {
           setQuery(e.target.value);
           setHighlightIdx(0);

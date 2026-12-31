@@ -34,6 +34,10 @@
   overflow: hidden;
 }
 
+.table tbody tr {
+  scroll-margin-block: 12px;
+}
+
 .colTreatment {
   text-align: center;
 }
@@ -100,6 +104,8 @@
 }
 
 .card {
+  /* Keep a newly added card clear of the mobile sticky action bar. */
+  scroll-margin-block: 12px 88px;
   border: 1px solid var(--color-gray-200);
   border-radius: 8px;
   background: var(--color-white);
