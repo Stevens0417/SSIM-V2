@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo, useRef, type KeyboardEvent } from "react";
 import type { PricingOption } from "@/services/pricing.service";
 import type { PackagingProduct } from "@/services/bayer-shipment.service";
 import SearchableSelect, { type SelectOption } from "../orders/SearchableSelect";
@@ -67,6 +67,46 @@ export default function ShipmentItemsTable({
   rowErrors = {},
   disabled = false,
 }: Props) {
+  const desktopRef = useRef<HTMLDivElement>(null);
+  const mobileRef = useRef<HTMLDivElement>(null);
+  const addedRowId = useRef<string | null>(null);
+
+  useLayoutEffect(() => {
+    if (!addedRowId.current) return;
+    // Both responsive layouts are mounted; focus only the visible new row.
+    const row = [desktopRef.current, mobileRef.current]
+      .flatMap((layout) => Array.from(layout?.querySelectorAll<HTMLElement>("[data-shipment-row]") ?? []))
+      .find((element) => element.dataset.shipmentRow === addedRowId.current && element.getClientRects().length > 0);
+    if (!row) return;
+    addedRowId.current = null;
+    // Focus the row itself so the next Tab enters its first cell without
+    // immediately opening a dropdown over the Add Row button.
+    row.focus({ preventScroll: true });
+    row.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [items]);
+
+  const handleCellTab = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== "Tab" || event.altKey || event.ctrlKey || event.metaKey) return;
+    const cells = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(
+      'input:not([type="hidden"]), select, textarea, [contenteditable="true"]'
+    )).filter((cell) => !cell.matches(":disabled, [readonly]") && cell.tabIndex >= 0 && cell.getClientRects().length > 0);
+    const target = event.target as HTMLElement;
+    const index = cells.indexOf(target);
+    let next: HTMLElement | undefined;
+    if (index >= 0) {
+      next = cells[index + (event.shiftKey ? -1 : 1)];
+    } else if (target.hasAttribute("data-shipment-row")) {
+      // Mobile cards have a remove button before the fields. Enter the new
+      // row's cells directly rather than landing on that action first.
+      const first = cells.findIndex((cell) => target.contains(cell));
+      if (first >= 0) next = cells[first - (event.shiftKey ? 1 : 0)];
+    }
+    // At either boundary, keep normal browser navigation out of the grid.
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+  };
+
   const cropByProduct = useMemo(() => {
     const map = new Map<string, string>();
     for (const o of pricingOptions) {
@@ -177,7 +217,9 @@ export default function ShipmentItemsTable({
 
   const addRow = () => {
     if (disabled) return;
-    onChange([...items, createEmptyShipmentItem()]);
+    const row = createEmptyShipmentItem();
+    addedRowId.current = row.id;
+    onChange([...items, row]);
   };
 
   const removeRow = (index: number) => {
@@ -192,7 +234,7 @@ export default function ShipmentItemsTable({
   return (
     <>
       {/* ---- Desktop: table layout ---- */}
-      <div className={styles.wrapper}>
+      <div className={styles.wrapper} ref={desktopRef} onKeyDown={handleCellTab}>
         <table className={styles.table}>
           <colgroup>
             <col style={{ width: "28%" }} />
@@ -219,7 +261,7 @@ export default function ShipmentItemsTable({
               const errors = rowErrors[item.id] ?? {};
               const noTreat = packagingIds.has(item.productId);
               return (
-                <tr key={item.id}>
+                <tr key={item.id} data-shipment-row={item.id} tabIndex={-1} aria-label={`Shipment item ${i + 1}`}>
                   <td>
                     <div className={errors.product ? styles.errorWrap : ""}>
                       <SearchableSelect
@@ -228,6 +270,7 @@ export default function ShipmentItemsTable({
                         onChange={(v) => handleProductChange(i, v)}
                         placeholder="Select product…"
                         disabled={disabled}
+                        retainFocusOnSelect
                       />
                     </div>
                   </td>
@@ -242,6 +285,7 @@ export default function ShipmentItemsTable({
                           onChange={(v) => handleTreatmentChange(i, v)}
                           placeholder="Select treatment…"
                           disabled={disabled || !item.productId}
+                          retainFocusOnSelect
                         />
                       </div>
                     )}
@@ -291,7 +335,7 @@ export default function ShipmentItemsTable({
       </div>
 
       {/* ---- Mobile: card layout ---- */}
-      <div className={styles.cardList}>
+      <div className={styles.cardList} ref={mobileRef} onKeyDown={handleCellTab}>
         {items.map((item, i) => {
           const treatmentOptions =
             treatmentSelectByProduct.get(item.productId) ?? [];
@@ -299,7 +343,7 @@ export default function ShipmentItemsTable({
           const noTreat = packagingIds.has(item.productId);
           const isCornMobile = cropByProduct.get(item.productId) === "corn";
           return (
-            <div key={item.id} className={styles.card}>
+            <div key={item.id} className={styles.card} data-shipment-row={item.id} tabIndex={-1} aria-label={`Shipment item ${i + 1}`}>
               <div className={styles.cardHeader}>
                 <span className={styles.cardIndex}>Item {i + 1}</span>
                 <button
@@ -320,6 +364,7 @@ export default function ShipmentItemsTable({
                     onChange={(v) => handleProductChange(i, v)}
                     placeholder="Select product…"
                     disabled={disabled}
+                    retainFocusOnSelect
                   />
                 </div>
                 {errors.product && (
@@ -336,6 +381,7 @@ export default function ShipmentItemsTable({
                       onChange={(v) => handleTreatmentChange(i, v)}
                       placeholder="Select treatment…"
                       disabled={disabled || !item.productId}
+                      retainFocusOnSelect
                     />
                   </div>
                   {errors.treatment && (
@@ -380,7 +426,7 @@ export default function ShipmentItemsTable({
         })}
       </div>
 
-      <button className={styles.addBtn} onClick={addRow} disabled={disabled}>
+      <button type="button" className={styles.addBtn} onClick={addRow} disabled={disabled}>
         + Add Row
       </button>
     </>
